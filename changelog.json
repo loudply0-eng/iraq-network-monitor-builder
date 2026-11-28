@@ -1,6 +1,20 @@
 {
-  "latest_version": "1.0.38+41",
+  "latest_version": "1.0.39+42",
   "releases": [
+    {
+      "version": "1.0.39+42",
+      "date": "2026-11-29",
+      "notes_ar": [
+        "إضافة فحص دوري لتحديثات التطبيق في الخلفية كل 6 ساعات باستخدام Android WorkManager، حتى عند إغلاق واجهة التطبيق.",
+        "إرسال إشعار من أندرويد عند توفر إصدار أحدث، مع فتح التطبيق عند الضغط على الإشعار لإكمال التنزيل والتثبيت.",
+        "التحقق من توقيع Ed25519 وهوية التطبيق ورابط التنزيل وبصمة SHA-256 قبل الإشعار، ومنع تكرار الإشعار للإصدار نفسه."
+      ],
+      "notes_en": [
+        "Add a periodic background update check every 6 hours using Android WorkManager, including while the app interface is closed.",
+        "Show an Android system notification when a newer release is available; tapping it opens the app to continue the existing download and installation flow.",
+        "Verify the Ed25519 signature, app identity, download URL and SHA-256 metadata before notifying, and avoid duplicate notifications for the same version."
+      ]
+    },
     {
       "version": "1.0.38+41",
       "date": "2026-11-28",
