@@ -16,6 +16,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'services/network_alert_rules.dart';
 import 'services/network_diagnostics.dart';
+import 'services/wifi_channel_analyzer.dart';
 import 'services/udp_dns_diagnostics.dart';
 import 'services/internet_speed_test.dart';
 import 'services/signal_history_analytics.dart';
@@ -2825,39 +2826,33 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     }
   }
 
-  double _wifiChannelLoad(int candidate, String band) {
-    var load = 0.0;
-    for (final network in wifiNetworks) {
-      if (network['band'] != band) continue;
-      final channel = (network['channel'] as num?)?.toInt();
-      if (channel == null || channel <= 0) continue;
-      final distance = (channel - candidate).abs();
-      if (band == '2.4 GHz') {
-        if (distance <= 4) load += (5 - distance).toDouble();
-      } else if (distance == 0) {
-        load += 1;
-      }
-    }
-    return load;
-  }
+  int? get recommendedWifi24Channel =>
+      WifiChannelAnalyzer.recommendChannel(
+        networks: wifiNetworks,
+        band: WifiChannelAnalyzer.band24Ghz,
+      );
 
-  int? get recommendedWifi24Channel {
-    if (!wifiNetworks.any((item) => item['band'] == '2.4 GHz')) return null;
-    const choices = <int>[1, 6, 11];
-    choices.sort((a, b) =>
-        _wifiChannelLoad(a, '2.4 GHz').compareTo(_wifiChannelLoad(b, '2.4 GHz')));
-    return choices.first;
-  }
+  int? get recommendedWifi5Channel =>
+      WifiChannelAnalyzer.recommendChannel(
+        networks: wifiNetworks,
+        band: WifiChannelAnalyzer.band5Ghz,
+      );
 
-  int? get recommendedWifi5Channel {
-    if (!wifiNetworks.any((item) => item['band'] == '5 GHz')) return null;
-    const choices = <int>[36, 40, 44, 48, 149, 153, 157, 161];
-    choices.sort((a, b) =>
-        _wifiChannelLoad(a, '5 GHz').compareTo(_wifiChannelLoad(b, '5 GHz')));
-    return choices.first;
-  }
+  int? get recommendedWifi6Channel =>
+      WifiChannelAnalyzer.recommendChannel(
+        networks: wifiNetworks,
+        band: WifiChannelAnalyzer.band6Ghz,
+      );
 
   Widget buildWifiAnalyzerCard() {
+    final suggested5GhzChannel = recommendedWifi5Channel;
+    final suggested5GhzAnnotation = suggested5GhzChannel == null
+        ? ''
+        : WifiChannelAnalyzer.requiresTpc(suggested5GhzChannel)
+            ? ' · DFS/TPC'
+            : WifiChannelAnalyzer.requiresDfs(suggested5GhzChannel)
+                ? ' · DFS'
+                : '';
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -2878,10 +2873,18 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
           const SizedBox(height: 6),
           Text(
             tr(
-              'يعرض الشبكات التي يسمح أندرويد بمسحها، ويقترح قنوات أقل ازدحاماً ضمن النتائج الظاهرة فقط.',
-              'Shows networks Android allows the app to scan and suggests less occupied channels from visible results only.',
+              'يعرض نتائج مسح أندرويد ويقترح قنوات ضمن نطاقات العراق التنظيمية، مع تقدير التداخل حسب عرض القناة وقوة الإشارة.',
+              'Shows Android scan results and suggests channels within Iraq regulatory bands, estimating overlap from channel width and signal strength.',
             ),
             style: TextStyle(color: mutedTextColor, fontSize: 11, height: 1.4),
+          ),
+          const SizedBox(height: 7),
+          Text(
+            tr(
+              'تنظيم العراق (CMC 122/ق/2025): نطاقات 5150–5350 و5470–5725 MHz للاستخدام الداخلي؛ نطاق 5470–5725 يتطلب DFS وTPC؛ و5725–5875 داخلي وخارجي. نطاق 6 GHz ‏5945–6425 MHz للاستخدام الداخلي فقط. تحقق من إعدادات البلد والراوتر.',
+              'Iraq CMC regulation 122/q/2025: 5150–5350 and 5470–5725 MHz are indoor ranges; 5470–5725 requires DFS and TPC; 5725–5875 is indoor/outdoor. 6 GHz (5945–6425 MHz) is indoor-only. Check the router country and regulatory settings.',
+            ),
+            style: TextStyle(color: mutedTextColor, fontSize: 10, height: 1.35),
           ),
           const SizedBox(height: 9),
           ElevatedButton.icon(
@@ -2907,11 +2910,19 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                     label: Text(tr('أفضل 2.4 GHz: قناة $recommendedWifi24Channel',
                         'Suggested 2.4 GHz: channel $recommendedWifi24Channel')),
                   ),
-                if (recommendedWifi5Channel != null)
+                if (suggested5GhzChannel != null)
                   Chip(
                     avatar: const Icon(Icons.wifi, size: 15),
-                    label: Text(tr('أفضل 5 GHz: قناة $recommendedWifi5Channel',
-                        'Suggested 5 GHz: channel $recommendedWifi5Channel')),
+                    label: Text(tr(
+                      'أفضل 5 GHz: قناة $suggested5GhzChannel$suggested5GhzAnnotation',
+                      'Suggested 5 GHz: channel $suggested5GhzChannel$suggested5GhzAnnotation',
+                    )),
+                  ),
+                if (recommendedWifi6Channel != null)
+                  Chip(
+                    avatar: const Icon(Icons.wifi, size: 15),
+                    label: Text(tr('أفضل 6 GHz: قناة $recommendedWifi6Channel',
+                        'Suggested 6 GHz: channel $recommendedWifi6Channel')),
                   ),
               ],
             ),
@@ -2921,6 +2932,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
               final band = network['band']?.toString() ?? '—';
               final channel = network['channel']?.toString() ?? '—';
               final frequency = network['frequencyMhz']?.toString() ?? '—';
+              final channelWidth = network['channelWidthLabel']?.toString() ??
+                  '${network['channelWidthMhz'] ?? 20} MHz';
               final level = (network['levelDbm'] as num?)?.toInt();
               final capabilities = network['capabilities']?.toString() ?? '';
               final signalColor = level == null
@@ -2937,7 +2950,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                 title: Text(ssid, maxLines: 1, overflow: TextOverflow.ellipsis,
                     style: TextStyle(color: primaryTextColor, fontWeight: FontWeight.w700)),
                 subtitle: Text(
-                  '$band · CH $channel · $frequency MHz${capabilities.isEmpty ? '' : ' · $capabilities'}',
+                  '$band · CH $channel · $frequency MHz · $channelWidth${capabilities.isEmpty ? '' : ' · $capabilities'}',
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(color: mutedTextColor, fontSize: 10),

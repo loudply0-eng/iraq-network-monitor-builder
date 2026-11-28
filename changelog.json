@@ -1,6 +1,20 @@
 {
-  "latest_version": "1.0.33+36",
+  "latest_version": "1.0.34+37",
   "releases": [
+    {
+      "version": "1.0.34+37",
+      "date": "2026-11-28",
+      "notes_ar": [
+        "إصلاح تعطل محلل Wi-Fi عند ترتيب قنوات التوصية، مع اختبارات تمنع رجوع الخطأ.",
+        "توسيع توصيات القنوات لتشمل 2.4 و5 و6 GHz مع تحليل عرض القناة وقوة الإشارة ومراكز القنوات العريضة.",
+        "مواءمة القنوات المقترحة مع تقسيمات WAS في لائحة هيئة الإعلام والاتصالات العراقية، وقصر توصيات 6 GHz على قنوات PSC ضمن 5945–6425 MHz للاستخدام الداخلي مع تنبيهات DFS/TPC."
+      ],
+      "notes_en": [
+        "Fix a Wi-Fi analyzer crash caused by sorting immutable recommendation lists, with regression tests.",
+        "Expand 2.4, 5 and 6 GHz recommendations using channel width, signal strength and wide-channel centre segments.",
+        "Align channel suggestions with Iraq CMC Wireless Access Systems allocations, restrict 6 GHz PSC suggestions to the 5945–6425 MHz indoor range, and add DFS/TPC notices."
+      ]
+    },
     {
       "version": "1.0.33+36",
       "date": "2026-11-28",
