@@ -244,17 +244,19 @@ class InternetSpeedTestService {
       ));
     }
 
-    final response = await request.close().timeout(_requestTimeout);
+    // Stop after the final body flush. Waiting for the server response would
+    // mix server processing time into the upload-throughput measurement.
     stopwatch.stop();
+    final uploadDuration = stopwatch.elapsed;
+
+    final response = await request.close().timeout(_requestTimeout);
     await _ensureSuccess(response, 'Upload');
     await response.drain<void>().timeout(_idleTimeout);
 
-    if (stopwatch.elapsedMicroseconds <= 0) {
+    if (uploadDuration.inMicroseconds <= 0) {
       throw const HttpException('Upload duration was too short to measure');
     }
-    // This end-to-end HTTP POST duration includes the server response latency.
-    // It is deliberately conservative rather than timing only the local socket buffer.
-    return _TransferMeasurement(sentBytes, stopwatch.elapsed);
+    return _TransferMeasurement(sentBytes, uploadDuration);
   }
 
   Future<InternetSpeedTestResult> run({
