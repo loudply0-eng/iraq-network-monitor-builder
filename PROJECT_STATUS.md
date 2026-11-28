@@ -8,8 +8,8 @@ This is the canonical hand-off document for future development sessions. The pub
 
 - Repository: `loudply0-eng/iraq-network-monitor-builder`
 - Default branch: `main`
-- Audited application source commit: `21d7710e6441af3e1b236baf729ea90b52e89ebb` (2026-11-28; release source for `1.0.29+32`).
-- App version recorded in `pubspec.yaml`, `release_notes.json`, and `changelog.json`: `1.0.29+32`.
+- Audited application source commit: `60231dfa3791a164d004bc6564b6ce6828821cf6` (2026-11-28; release source for `1.0.30+33`).
+- App version recorded in `pubspec.yaml`, `release_notes.json`, and `changelog.json`: `1.0.30+33`.
 - Android application ID: `com.example.abrj_iraq`.
 - Flutter SDK: `3.50.0`, pinned to official source commit `ab2912035e160d9cad6306df307576da6128ebdb`.
 - Java: 17.
@@ -17,7 +17,25 @@ This is the canonical hand-off document for future development sessions. The pub
 
 ## Confirmed release history
 
-### Current production release — 1.0.29+32
+### Current production release — 1.0.30+33
+
+- Public builder Actions run #169, run ID `46115056661`, source commit `60231dfa3791a164d004bc6564b6ce6828821cf6`.
+- Completed successfully on 2026-11-28.
+- PR #28 added multi-endpoint TCP connection diagnostics for Cloudflare (`1.1.1.1:443`), Google (`8.8.8.8:443`), and Quad9 (`9.9.9.9:443`), with three attempts per endpoint.
+- The diagnostic view reports successful/failed attempts, average/minimum/maximum TCP connection setup time, and average absolute difference between consecutive successful readings. This difference is a simple variability indicator, not a standardized jitter measurement. TCP connection setup time is not ICMP ping and is not a download/upload throughput test.
+- PR CI run #168 (run ID `46107790168`) passed Flutter analysis, unit/widget tests, and the CI-only unsigned Android debug build before merge.
+- The trusted production run passed Flutter analysis and tests, release gating, original Android keystore validation, separate OTA signing-key validation, signed release APK build, APK signer identity validation, Ed25519 manifest signing, SFTP publication, public manifest/signature verification, and downloaded APK SHA-256 verification from both public paths.
+- APK filename: `iraq-network-monitor-1.0.30-33.apk`.
+- Published direct APK: `https://mahmoudaljuorany.store/iraq-network-monitor-1.0.30-33.apk`.
+- Published app-specific OTA APK: `https://mahmoudaljuorany.store/updates/iraq-network-monitor/iraq-network-monitor-1.0.30-33.apk`.
+- Legacy manifest: `https://mahmoudaljuorany.store/version.json`.
+- App-specific manifest: `https://mahmoudaljuorany.store/updates/iraq-network-monitor/version.json`.
+- App-specific Ed25519 signature: `https://mahmoudaljuorany.store/updates/iraq-network-monitor/version.json.sig`.
+- Published APK SHA-256: `52d330c9958ac4f4e1553efb511a7cbe3e3120bff7efad78127a16cf945e990a`.
+- The workflow verified the established production APK certificate, the published app-specific Ed25519 manifest signature, and the APK SHA-256 downloaded from both public APK paths.
+- Treat run #169 as the current confirmed production release.
+
+### Production release — 1.0.29+32
 
 - Public builder Actions run #161, run ID `46104549770`, source commit `21d7710e6441af3e1b236baf729ea90b52e89ebb`.
 - Completed successfully on 2026-11-28.
@@ -116,7 +134,7 @@ The current audited application source includes:
 - Signal history and measurement records.
 - Signal-history analytics with 15-minute, 1-hour, and all-history filters; reading count; valid-sample counts; average, weakest, and strongest RSRP; average SINR; and distinct-cell count. Missing/invalid measurements are excluded rather than estimated.
 - CSV copy/export and KML export for Google Earth.
-- Path-loss and TCP-latency measurement tools.
+- Path-loss measurement and multi-endpoint TCP diagnostics against Cloudflare (`1.1.1.1:443`), Google (`8.8.8.8:443`), and Quad9 (`9.9.9.9:443`), with three attempts per endpoint and per-endpoint average/min/max plus a simple consecutive-reading variation indicator. These TCP setup measurements are not ICMP ping, standardized jitter, packet-loss, or throughput measurements.
 
 ### User interface and app maintenance
 - Arabic and English UI.
@@ -153,7 +171,7 @@ Device-dependent cellular fields are not guaranteed on every Android build, mode
 1. Continue all development, CI, signing, and production releases exclusively through this public repository while the private Actions quota is exhausted.
 2. Preserve the current feature set and production signing identities.
 3. Reconcile any proposed application-source changes against the current `main` before editing; do not import an older application snapshot over the active code.
-4. For the next real app release after `1.0.29+32`, update the app, tests, `pubspec.yaml`, Arabic/English release notes, and changelog together, then run the full trusted release pipeline.
+4. For the next real app release after `1.0.30+33`, update the app, tests, `pubspec.yaml`, Arabic/English release notes, and changelog together, then run the full trusted release pipeline.
 5. Inspect the final Actions run and publicly downloaded APK/manifest checks before declaring a release complete.
 
 ## Resume instructions
