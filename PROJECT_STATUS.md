@@ -57,7 +57,7 @@ This is the canonical hand-off document for future development sessions. The pub
 - Published APK SHA-256: `562bd4db110258116be649aa0fbc889771e0613f7a4897d9a94383e4ed00e835`.
 - APK certificate SHA-256: `f29ff0e87eabbe89ce0664727652e870eddca3acbfbfe9fab18505e0340b62b8` (matches the established production certificate).
 - The SFTP publication and public APK/manifest/signature verification all passed. Optional public changelog endpoints returned HTTP 404 and were explicitly non-blocking; the workflow did not claim those public changelog copies were verified.
-- Treat run #214 as the current confirmed production release.
+- Treat run #214 as the previous confirmed production release.
 
 ### Previous production release — 1.0.33+36
 
@@ -75,7 +75,7 @@ This is the canonical hand-off document for future development sessions. The pub
 - App-specific Ed25519 signature: `https://mahmoudaljuorany.store/updates/iraq-network-monitor/version.json.sig`.
 - APK certificate SHA-256: `f29ff0e87eabbe89ce0664727652e870eddca3acbfbfe9fab18505e0340b62b8` (matches the established production certificate).
 - The workflow verified the published legacy and app-specific manifests, verified the published Ed25519 signature, downloaded the APK from both public paths, and confirmed both downloaded hashes match the signed build.
-- Treat run #197 as the current confirmed production release.
+- Treat run #197 as a previous confirmed production release.
 
 ### Previous production release — 1.0.32+35
 
