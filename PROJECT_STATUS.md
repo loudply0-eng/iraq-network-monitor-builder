@@ -322,7 +322,6 @@ Device-dependent cellular fields are not guaranteed on every Android build, mode
 1. Continue development, CI, signing, and production releases exclusively through this public repository.
 2. Preserve the Android application ID, established Android production certificate, and separate Ed25519 OTA signing key.
 3. Validate the Wi-Fi security advisor on physical Android devices across OEMs and API levels, checking WPA3, WPA2, transition mode, OWE, open networks, WEP/WPA/TKIP precedence, and cases where scan capabilities are missing. The advisor reports advertised scan capabilities only; do not present it as a router penetration test or safety guarantee.
-4. Validate Wi-Fi security metadata on physical Android devices across OEM versions and API levels; scan-capability strings are vendor/API dependent and are not a penetration test.
 5. Resolve why SFTP uploads of `changelog.json` are not exposed at either public changelog URL (both currently return HTTP 404), while keeping the GitHub changelog as the canonical fallback until public paths are verified.
 6. Continue device-level checks for 6 GHz channel visibility, scan throttling, VPN-underlying-network detection, and connected link-rate reporting. Do not equate the phone-to-router link rate with internet throughput.
 7. Review and merge the refreshed CODEOWNERS coverage PR #20 after its current-head CI check succeeds, without changing signing or deployment secrets.
