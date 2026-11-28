@@ -16,6 +16,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'services/network_alert_rules.dart';
 import 'services/network_diagnostics.dart';
+import 'services/wifi_channel_analyzer.dart';
 import 'services/udp_dns_diagnostics.dart';
 import 'services/internet_speed_test.dart';
 import 'services/signal_history_analytics.dart';
@@ -2825,37 +2826,23 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     }
   }
 
-  double _wifiChannelLoad(int candidate, String band) {
-    var load = 0.0;
-    for (final network in wifiNetworks) {
-      if (network['band'] != band) continue;
-      final channel = (network['channel'] as num?)?.toInt();
-      if (channel == null || channel <= 0) continue;
-      final distance = (channel - candidate).abs();
-      if (band == '2.4 GHz') {
-        if (distance <= 4) load += (5 - distance).toDouble();
-      } else if (distance == 0) {
-        load += 1;
-      }
-    }
-    return load;
-  }
+  int? get recommendedWifi24Channel =>
+      WifiChannelAnalyzer.recommendChannel(
+        networks: wifiNetworks,
+        band: WifiChannelAnalyzer.band24Ghz,
+      );
 
-  int? get recommendedWifi24Channel {
-    if (!wifiNetworks.any((item) => item['band'] == '2.4 GHz')) return null;
-    const choices = <int>[1, 6, 11];
-    choices.sort((a, b) =>
-        _wifiChannelLoad(a, '2.4 GHz').compareTo(_wifiChannelLoad(b, '2.4 GHz')));
-    return choices.first;
-  }
+  int? get recommendedWifi5Channel =>
+      WifiChannelAnalyzer.recommendChannel(
+        networks: wifiNetworks,
+        band: WifiChannelAnalyzer.band5Ghz,
+      );
 
-  int? get recommendedWifi5Channel {
-    if (!wifiNetworks.any((item) => item['band'] == '5 GHz')) return null;
-    const choices = <int>[36, 40, 44, 48, 149, 153, 157, 161];
-    choices.sort((a, b) =>
-        _wifiChannelLoad(a, '5 GHz').compareTo(_wifiChannelLoad(b, '5 GHz')));
-    return choices.first;
-  }
+  int? get recommendedWifi6Channel =>
+      WifiChannelAnalyzer.recommendChannel(
+        networks: wifiNetworks,
+        band: WifiChannelAnalyzer.band6Ghz,
+      );
 
   Widget buildWifiAnalyzerCard() {
     return Container(
@@ -2878,8 +2865,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
           const SizedBox(height: 6),
           Text(
             tr(
-              'يعرض الشبكات التي يسمح أندرويد بمسحها، ويقترح قنوات أقل ازدحاماً ضمن النتائج الظاهرة فقط.',
-              'Shows networks Android allows the app to scan and suggests less occupied channels from visible results only.',
+              'يحلل نطاقات 2.4 و5 و6 GHz ويقدّر تداخل القنوات حسب عرضها وقوة الإشارة. التوصية تقريبية وتعتمد على نتائج المسح المتاحة.',
+              'Analyzes 2.4, 5 and 6 GHz bands and estimates channel overlap using bandwidth and signal strength. Recommendations are estimates based on available scan results.',
             ),
             style: TextStyle(color: mutedTextColor, fontSize: 11, height: 1.4),
           ),
@@ -2912,6 +2899,12 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                     avatar: const Icon(Icons.wifi, size: 15),
                     label: Text(tr('أفضل 5 GHz: قناة $recommendedWifi5Channel',
                         'Suggested 5 GHz: channel $recommendedWifi5Channel')),
+                  ),
+                if (recommendedWifi6Channel != null)
+                  Chip(
+                    avatar: const Icon(Icons.wifi, size: 15),
+                    label: Text(tr('أفضل 6 GHz: قناة $recommendedWifi6Channel',
+                        'Suggested 6 GHz: channel $recommendedWifi6Channel')),
                   ),
               ],
             ),
