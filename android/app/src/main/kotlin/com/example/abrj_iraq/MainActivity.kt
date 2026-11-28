@@ -10,6 +10,10 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.net.Network
+import android.net.wifi.WifiInfo
 import android.os.Build
 import android.provider.Settings
 import android.net.wifi.WifiManager
@@ -65,6 +69,104 @@ class MainActivity : FlutterActivity() {
         } catch (_: IllegalArgumentException) {
             // Receiver may already have been unregistered after a scan callback.
         }
+    }
+
+    private fun connectedWifiNetwork(connectivityManager: ConnectivityManager): Network? {
+        val activeNetwork = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            connectivityManager.activeNetwork
+        } else {
+            null
+        }
+        if (
+            activeNetwork != null &&
+            connectivityManager.getNetworkCapabilities(activeNetwork)
+                ?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+        ) {
+            return activeNetwork
+        }
+
+        // Include an underlying Wi-Fi network when a VPN is the active default network.
+        @Suppress("DEPRECATION")
+        val availableNetworks = connectivityManager.allNetworks
+        return availableNetworks.firstOrNull { network ->
+            connectivityManager.getNetworkCapabilities(network)
+                ?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun legacyWifiConnectionInfo(wifiManager: WifiManager): WifiInfo? {
+        return wifiManager.connectionInfo
+    }
+
+    private fun connectedWifiInfo(): Map<String, Any?> {
+        val connectivityManager =
+            getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val wifiManager =
+            applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+
+        val wifiNetwork = connectedWifiNetwork(connectivityManager)
+        val capabilities = wifiNetwork?.let {
+            connectivityManager.getNetworkCapabilities(it)
+        }
+        if (
+            capabilities == null ||
+            !capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+        ) {
+            return mapOf(
+                "connected" to false,
+                "timestampMs" to System.currentTimeMillis()
+            )
+        }
+
+        // Read WifiInfo through WifiManager so Android 12+ NetworkCapabilities
+        // location redaction does not silently hide SSID/RSSI when permission is granted.
+        val wifiInfo = legacyWifiConnectionInfo(wifiManager)
+        val linkProperties = wifiNetwork?.let {
+            connectivityManager.getLinkProperties(it)
+        }
+        val gatewayAddress = linkProperties?.routes
+            ?.firstOrNull { route -> route.isDefaultRoute }
+            ?.gateway
+            ?.hostAddress
+            ?.takeIf { it.isNotBlank() && it != "0.0.0.0" && it != "::" }
+
+        val ssid = wifiInfo?.ssid
+            ?.takeUnless { it.isNullOrBlank() || it == WifiManager.UNKNOWN_SSID || it == "<unknown ssid>" }
+            ?.removeSurrounding("\"")
+        val frequency = wifiInfo?.frequency?.takeIf { it > 0 }
+        // Keep only valid RSSI values; Android's -127 sentinel is outside this range.
+        val rssi = wifiInfo?.rssi?.takeIf { it in -126..0 }
+        val linkSpeed = wifiInfo?.linkSpeed?.takeIf { it > 0 }
+        val txLinkSpeed = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            wifiInfo?.txLinkSpeedMbps?.takeIf { it > 0 }
+        } else {
+            null
+        }
+        val rxLinkSpeed = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            wifiInfo?.rxLinkSpeedMbps?.takeIf { it > 0 }
+        } else {
+            null
+        }
+
+        return mapOf(
+            "connected" to true,
+            "ssid" to ssid,
+            "band" to frequency?.let(::wifiBand),
+            "frequencyMhz" to frequency,
+            "channel" to frequency?.let(::wifiChannel),
+            "rssiDbm" to rssi,
+            "linkSpeedMbps" to linkSpeed,
+            "txLinkSpeedMbps" to txLinkSpeed,
+            "rxLinkSpeedMbps" to rxLinkSpeed,
+            "wifiStandardCode" to if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                wifiInfo?.wifiStandard ?: 0
+            } else {
+                0
+            },
+            "gatewayAddress" to gatewayAddress,
+            "timestampMs" to System.currentTimeMillis()
+        )
     }
 
     private fun wifiScanNetworkData(wifiManager: WifiManager): List<Map<String, Any?>> {
@@ -469,6 +571,20 @@ class MainActivity : FlutterActivity() {
                         result.success("permission_required")
                     } catch (e: Exception) {
                         result.error("NOTIFICATION_ERROR", e.message, null)
+                    }
+                }
+
+                "getConnectedWifiInfo" -> {
+                    try {
+                        result.success(connectedWifiInfo())
+                    } catch (e: SecurityException) {
+                        result.error(
+                            "WIFI_CONNECTION_PERMISSION_DENIED",
+                            "Android did not allow access to connected Wi-Fi details",
+                            null
+                        )
+                    } catch (e: Exception) {
+                        result.error("WIFI_CONNECTION_ERROR", e.message, null)
                     }
                 }
 

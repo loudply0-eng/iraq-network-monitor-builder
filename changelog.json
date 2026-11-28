@@ -1,6 +1,20 @@
 {
-  "latest_version": "1.0.36+39",
+  "latest_version": "1.0.37+40",
   "releases": [
+    {
+      "version": "1.0.37+40",
+      "date": "2026-11-28",
+      "notes_ar": [
+        "إضافة لوحة معلومات اتصال Wi-Fi الحالي تعرض اسم الشبكة والنطاق والتردد والقناة وقوة الإشارة RSSI عند توفرها.",
+        "إظهار معدلات الربط اللاسلكي TX/RX والبوابة الافتراضية من بيانات اتصال أندرويد دون تخمين القيم غير المتاحة.",
+        "توضيح أن معدلات الربط بين الهاتف والراوتر ليست قياساً لسرعة الإنترنت، مع اختبارات لمعالجة القيم المخفية وغير الصالحة."
+      ],
+      "notes_en": [
+        "Add a current Wi-Fi connection panel with SSID, band, frequency, channel and RSSI where Android exposes them.",
+        "Show negotiated TX/RX Wi-Fi link rates and the default gateway without guessing unavailable values.",
+        "Clarify that phone-to-router link rates are not internet speed measurements, with tests for hidden and invalid platform values."
+      ]
+    },
     {
       "version": "1.0.36+39",
       "date": "2026-11-28",
