@@ -1,7 +1,7 @@
 name: abrj_iraq
 description: "Iraq Network Monitor - مراقب شبكات العراق"
 publish_to: 'none'
-version: 1.0.35+38
+version: 1.0.36+39
 
 environment:
   sdk: ">=3.0.0 <4.0.0"
