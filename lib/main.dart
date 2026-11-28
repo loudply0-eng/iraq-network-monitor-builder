@@ -16,6 +16,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'services/network_alert_rules.dart';
 import 'services/network_diagnostics.dart';
+import 'services/udp_dns_diagnostics.dart';
 import 'services/internet_speed_test.dart';
 import 'services/signal_history_analytics.dart';
 import 'services/update_manifest_verifier.dart';
@@ -620,6 +621,11 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   bool testingTcpLatency = false;
   String tcpLatencyResult = '';
   List<TcpEndpointResult> tcpEndpointResults = <TcpEndpointResult>[];
+  bool testingUdpDnsDiagnostics = false;
+  double udpDnsDiagnosticsProgress = 0;
+  String udpDnsDiagnosticsStatus = '';
+  List<UdpDnsEndpointResult> udpDnsEndpointResults = <UdpDnsEndpointResult>[];
+  UdpDnsDiagnosticsService? udpDnsDiagnosticsService;
   InternetSpeedTestProfile selectedInternetSpeedProfile = InternetSpeedTestProfile.standard;
   InternetSpeedTestService? internetSpeedTestService;
   bool testingInternetSpeed = false;
@@ -2178,6 +2184,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     signalTimer?.cancel();
     updateCheckTimer?.cancel();
     internetSpeedTestService?.cancel();
+    udpDnsDiagnosticsService?.cancel();
     channelInput.dispose();
     distanceInput.dispose();
     frequencyInput.dispose();
@@ -2442,6 +2449,76 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     } finally {
       if (mounted) setState(() => testingTcpLatency = false);
     }
+  }
+
+  Future<void> runUdpDnsDiagnostics() async {
+    if (testingUdpDnsDiagnostics) return;
+
+    final service = UdpDnsDiagnosticsService();
+    udpDnsDiagnosticsService = service;
+    setState(() {
+      testingUdpDnsDiagnostics = true;
+      udpDnsDiagnosticsProgress = 0;
+      udpDnsDiagnosticsStatus = tr(
+        'يتم إرسال استعلامات DNS عبر UDP إلى ثلاثة خوادم...',
+        'Sending UDP DNS queries to three resolvers...',
+      );
+      udpDnsEndpointResults = <UdpDnsEndpointResult>[];
+    });
+
+    try {
+      final results = await service.run(
+        onProgress: (completed, total) {
+          if (!mounted) return;
+          setState(() {
+            udpDnsDiagnosticsProgress = total == 0 ? 0 : completed / total;
+          });
+        },
+      );
+      if (mounted) {
+        final responses = results.fold<int>(
+          0,
+          (total, result) => total + result.stats.responses,
+        );
+        final attempts = results.fold<int>(
+          0,
+          (total, result) => total + result.stats.attempts,
+        );
+        setState(() {
+          udpDnsEndpointResults = results;
+          udpDnsDiagnosticsStatus = tr(
+            'اكتمل فحص DNS: وصلت $responses استجابة من أصل $attempts.',
+            'DNS diagnostics complete: $responses of $attempts responses received.',
+          );
+        });
+      }
+    } on UdpDnsDiagnosticsCancelled {
+      if (mounted) {
+        setState(() {
+          udpDnsDiagnosticsStatus = tr('تم إلغاء فحص UDP/DNS.', 'UDP/DNS test cancelled.');
+        });
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          udpDnsDiagnosticsStatus = tr(
+            'تعذر إكمال فحص UDP/DNS: $error',
+            'Could not complete the UDP/DNS test: $error',
+          );
+        });
+      }
+    } finally {
+      if (identical(udpDnsDiagnosticsService, service)) {
+        udpDnsDiagnosticsService = null;
+      }
+      if (mounted) {
+        setState(() => testingUdpDnsDiagnostics = false);
+      }
+    }
+  }
+
+  void cancelUdpDnsDiagnostics() {
+    udpDnsDiagnosticsService?.cancel();
   }
 
   String _internetSpeedProgressLabel(InternetSpeedTestProgress progress) {
@@ -3147,6 +3224,132 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                               ),
                             ],
                           ),
+                      ],
+                    ),
+                  );
+                }),
+              ],
+              const Divider(height: 24),
+              Row(children: [
+                Icon(Icons.dns_outlined, color: accentColor),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    tr('فحص استجابات DNS عبر UDP', 'UDP DNS response diagnostics'),
+                    style: TextStyle(color: primaryTextColor, fontWeight: FontWeight.w800),
+                  ),
+                ),
+              ]),
+              const SizedBox(height: 6),
+              Text(
+                tr(
+                  'يرسل 8 استعلامات DNS عبر UDP/53 إلى Cloudflare وGoogle وQuad9، ويقيس الردود الواصلة وغير الواصلة وزمن الاستجابة. هذه نسبة فقد استجابات DNS فقط، وليست قياساً عاماً لفقدان حزم IP أو Ping؛ وقد يؤثر حجب UDP/53 أو تقييد الخادم في النتيجة.',
+                  'Sends 8 DNS queries over UDP/53 to Cloudflare, Google and Quad9 and measures received/missing replies and response time. This is DNS-response loss only, not general IP packet loss or ICMP ping; UDP/53 filtering or resolver rate limits can affect results.',
+                ),
+                style: TextStyle(color: mutedTextColor, fontSize: 11, height: 1.45),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      onPressed: testingUdpDnsDiagnostics ? null : runUdpDnsDiagnostics,
+                      icon: testingUdpDnsDiagnostics
+                          ? const SizedBox(width: 17, height: 17, child: CircularProgressIndicator(strokeWidth: 2))
+                          : const Icon(Icons.play_arrow),
+                      label: Text(tr('ابدأ فحص UDP/DNS', 'Run UDP/DNS test')),
+                    ),
+                  ),
+                  if (testingUdpDnsDiagnostics) ...[
+                    const SizedBox(width: 8),
+                    IconButton(
+                      tooltip: tr('إلغاء الفحص', 'Cancel test'),
+                      onPressed: cancelUdpDnsDiagnostics,
+                      icon: const Icon(Icons.close),
+                    ),
+                  ],
+                ],
+              ),
+              if (testingUdpDnsDiagnostics) ...[
+                const SizedBox(height: 8),
+                LinearProgressIndicator(value: udpDnsDiagnosticsProgress),
+                const SizedBox(height: 4),
+                Text(
+                  '${(udpDnsDiagnosticsProgress * 100).round()}%',
+                  style: TextStyle(color: mutedTextColor, fontSize: 11),
+                ),
+              ],
+              if (udpDnsDiagnosticsStatus.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text(
+                  udpDnsDiagnosticsStatus,
+                  style: TextStyle(color: accentColor, height: 1.5, fontWeight: FontWeight.w600),
+                ),
+              ],
+              if (udpDnsEndpointResults.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                ...udpDnsEndpointResults.map((result) {
+                  final stats = result.stats;
+                  final average = stats.averageResponseMs;
+                  final loss = stats.responseLossPercent;
+                  final healthy = stats.unanswered == 0 && stats.dnsErrors == 0;
+                  return Container(
+                    width: double.infinity,
+                    margin: const EdgeInsets.only(bottom: 8),
+                    padding: const EdgeInsets.all(11),
+                    decoration: BoxDecoration(
+                      color: subPanelColor,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: accentColor.withValues(alpha: 0.18)),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                result.endpoint.label(isEnglish),
+                                style: TextStyle(color: primaryTextColor, fontWeight: FontWeight.w800),
+                              ),
+                            ),
+                            Text(
+                              '${stats.responses}/${stats.attempts}',
+                              style: TextStyle(
+                                color: healthy ? const Color(0xFF16A36A) : accentColor,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ],
+                        ),
+                        Text(
+                          '${result.endpoint.host}:53/UDP',
+                          style: TextStyle(color: mutedTextColor, fontSize: 10),
+                        ),
+                        const SizedBox(height: 7),
+                        Wrap(
+                          spacing: 7,
+                          runSpacing: 6,
+                          children: [
+                            Chip(
+                              label: Text('${tr('ردود غير واصلة', 'No reply')}: ${stats.unanswered}/${stats.attempts}'),
+                              visualDensity: VisualDensity.compact,
+                            ),
+                            Chip(
+                              label: Text('${tr('فقد الردود', 'Response loss')}: ${loss == null ? '—' : '${loss.toStringAsFixed(1)}%'}'),
+                              visualDensity: VisualDensity.compact,
+                            ),
+                            Chip(
+                              label: Text('${tr('متوسط الاستجابة', 'Avg response')}: ${average == null ? '—' : '${average.toStringAsFixed(1)} ms'}'),
+                              visualDensity: VisualDensity.compact,
+                            ),
+                            if (stats.dnsErrors > 0)
+                              Chip(
+                                label: Text('${tr('أخطاء DNS', 'DNS errors')}: ${stats.dnsErrors}'),
+                                visualDensity: VisualDensity.compact,
+                              ),
+                          ],
+                        ),
                       ],
                     ),
                   );

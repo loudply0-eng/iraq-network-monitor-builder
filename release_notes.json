@@ -1,13 +1,13 @@
 {
-  "latest_version": "1.0.31+34",
+  "latest_version": "1.0.32+35",
   "notes_ar": [
-    "إضافة اختبار سرعة إنترنت فعلي لقياس التنزيل والرفع عبر خوادم Cloudflare.",
-    "إظهار زمن استجابة HTTP والتباين بين العينات، مع تقدم مباشر وإمكانية إيقاف الاختبار.",
-    "إضافة ثلاثة أحجام اختبار مع بيان الحد الأعلى لاستهلاك البيانات وموافقة المستخدم قبل النقل."
+    "إضافة فحص مستقل لاستجابات DNS عبر UDP/53 إلى Cloudflare وGoogle وQuad9.",
+    "عرض الردود الواصلة وغير الواصلة ونسبة فقد استجابات DNS ومتوسط زمن الاستجابة وأخطاء DNS.",
+    "إضافة تقدم مباشر وإمكانية إلغاء الفحص، مع توضيح أن النتيجة ليست قياساً عاماً لفقدان حزم IP أو ICMP."
   ],
   "notes_en": [
-    "Add a real internet speed test for download and upload using Cloudflare edge servers.",
-    "Show HTTP response time and sample variation with live progress and cancellation.",
-    "Add three test sizes with a visible maximum data-transfer amount and explicit consent before traffic starts."
+    "Add an independent UDP/53 DNS response diagnostic for Cloudflare, Google and Quad9.",
+    "Show received and unanswered replies, DNS response-loss percentage, average response time and DNS errors.",
+    "Add live progress and cancellation while clearly distinguishing DNS response loss from general IP packet loss or ICMP."
   ]
 }
