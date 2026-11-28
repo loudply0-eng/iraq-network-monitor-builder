@@ -57,7 +57,27 @@ class ConnectedWifiInfo {
             rawSsid == '<unknown ssid>' ||
             rawSsid.toUpperCase() == 'UNKNOWN_SSID'
         ? null
-        : rawSsid.replaceAll(RegExp(r'^"(.*)"$'), r'$1');
+        : rawSsid.replaceAllMapped(
+            RegExp(r'^"(.*)"
+
+    return ConnectedWifiInfo(
+      connected: raw['connected'] == true,
+      ssid: ssid,
+      band: readText(raw['band']),
+      frequencyMhz: readPositiveInt(raw['frequencyMhz']),
+      channel: readPositiveInt(raw['channel']),
+      rssiDbm: readRssi(raw['rssiDbm']),
+      linkSpeedMbps: readPositiveInt(raw['linkSpeedMbps']),
+      txLinkSpeedMbps: readPositiveInt(raw['txLinkSpeedMbps']),
+      rxLinkSpeedMbps: readPositiveInt(raw['rxLinkSpeedMbps']),
+      wifiStandardCode: readPositiveInt(raw['wifiStandardCode']),
+      gatewayAddress: readText(raw['gatewayAddress']),
+    );
+  }
+}
+),
+            (match) => match.group(1) ?? rawSsid,
+          );
 
     return ConnectedWifiInfo(
       connected: raw['connected'] == true,
