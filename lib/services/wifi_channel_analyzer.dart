@@ -10,16 +10,21 @@ class WifiChannelAnalyzer {
   static const String band6Ghz = '6 GHz';
 
   static const List<int> _channels24Ghz = <int>[1, 6, 11];
+  // Iraqi CMC WAS bands (Decision 122/q/2025):
+  // 5150–5350, 5470–5725 and 5725–5875 MHz.
+  // Channel 144 is excluded because a 20 MHz channel centred at 5720 MHz
+  // would extend beyond the 5725 MHz upper edge of the 5470–5725 allocation.
   static const List<int> _channels5Ghz = <int>[
-    36, 40, 44, 48, 149, 153, 157, 161,
+    36, 40, 44, 48, 52, 56, 60, 64,
+    100, 104, 108, 112, 116, 120, 124, 128, 132, 136, 140,
+    149, 153, 157, 161, 165, 169, 173,
   ];
 
   /// Preferred Scanning Channels (PSC) in the 6 GHz band.
   /// The router's country code and hardware still determine legal availability.
-  static const List<int> _channels6Ghz = <int>[
-    5, 21, 37, 53, 69, 85, 101, 117,
-    133, 149, 165, 181, 197, 213, 229,
-  ];
+  // Iraqi CMC permits 5945–6425 MHz for indoor WAS use. Keep PSC choices
+  // inside that allocation (channel 85 is the last PSC in this range).
+  static const List<int> _channels6Ghz = <int>[5, 21, 37, 53, 69, 85];
 
   static int? recommendChannel({
     required Iterable<Map<String, dynamic>> networks,
@@ -66,6 +71,16 @@ class WifiChannelAnalyzer {
     }
     return bestChannel;
   }
+
+  /// Returns the recommendation candidates allowed by this Iraq-focused profile.
+  /// The returned values are immutable constant lists.
+  static List<int> supportedChannelsForBand(String band) => _candidatesFor(band);
+
+  /// 5 GHz channels in the 5250–5725 MHz ranges may require DFS.
+  static bool requiresDfs(int channel) => channel >= 52 && channel <= 140;
+
+  /// The Iraqi CMC explicitly requires DFS and TPC in 5470–5725 MHz.
+  static bool requiresTpc(int channel) => channel >= 100 && channel <= 140;
 
   static List<int> _candidatesFor(String band) => switch (band) {
         band24Ghz => _channels24Ghz,
