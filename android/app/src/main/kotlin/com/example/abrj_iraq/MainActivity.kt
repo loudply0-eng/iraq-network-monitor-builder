@@ -4,8 +4,10 @@ import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -48,6 +50,87 @@ class MainActivity : FlutterActivity() {
     private val displayInfoBySubscription = mutableMapOf<Int, Int>()
     private val displayInfoListeners = mutableMapOf<Int, PhoneStateListener>()
     private val displayInfoManagers = mutableMapOf<Int, TelephonyManager>()
+    private val wifiScanHandler = Handler(Looper.getMainLooper())
+    private val pendingWifiScanTimeouts = mutableMapOf<BroadcastReceiver, Runnable>()
+    private val pendingWifiScanResults = mutableMapOf<BroadcastReceiver, MethodChannel.Result>()
+    private val wifiScanTimeoutMs = 10_000L
+
+    private fun unregisterWifiScanReceiver(receiver: BroadcastReceiver) {
+        pendingWifiScanTimeouts.remove(receiver)?.let { timeout ->
+            wifiScanHandler.removeCallbacks(timeout)
+        }
+        pendingWifiScanResults.remove(receiver)
+        try {
+            applicationContext.unregisterReceiver(receiver)
+        } catch (_: IllegalArgumentException) {
+            // Receiver may already have been unregistered after a scan callback.
+        }
+    }
+
+    private fun wifiScanNetworkData(wifiManager: WifiManager): List<Map<String, Any?>> {
+        return wifiManager.scanResults.orEmpty()
+            .map { scan ->
+                mapOf(
+                    "ssid" to scan.SSID.orEmpty().ifBlank { "Hidden network" },
+                    "frequencyMhz" to scan.frequency,
+                    "channel" to wifiChannel(scan.frequency),
+                    "band" to wifiBand(scan.frequency),
+                    "channelWidthMhz" to wifiChannelWidthMhz(scan),
+                    "centerFrequenciesMhz" to wifiChannelCentersMhz(scan),
+                    "channelWidthLabel" to wifiChannelWidthLabel(scan),
+                    "wifiStandardCode" to wifiStandardCode(scan),
+                    "levelDbm" to scan.level,
+                    "capabilities" to scan.capabilities.orEmpty()
+                )
+            }
+            .sortedByDescending { (it["levelDbm"] as? Int) ?: -127 }
+    }
+
+    private fun completeWifiScan(
+        wifiManager: WifiManager,
+        scanRequested: Boolean,
+        scanCompleted: Boolean,
+        scanResultsUpdated: Boolean?,
+        result: MethodChannel.Result
+    ) {
+        try {
+            result.success(
+                mapOf(
+                    "wifiEnabled" to wifiManager.isWifiEnabled,
+                    "scanRequested" to scanRequested,
+                    "scanCompleted" to scanCompleted,
+                    "scanResultsUpdated" to scanResultsUpdated,
+                    "scanTimestampMs" to System.currentTimeMillis(),
+                    "networks" to wifiScanNetworkData(wifiManager)
+                )
+            )
+        } catch (e: SecurityException) {
+            result.error(
+                "WIFI_PERMISSION_DENIED",
+                "Location permission is required for Wi-Fi scan results",
+                null
+            )
+        } catch (e: Exception) {
+            result.error("WIFI_SCAN_ERROR", e.message, null)
+        }
+    }
+
+    override fun onDestroy() {
+        val pendingScans = pendingWifiScanResults.toMap()
+        pendingScans.forEach { (receiver, pendingResult) ->
+            unregisterWifiScanReceiver(receiver)
+            try {
+                pendingResult.error(
+                    "WIFI_SCAN_CANCELLED",
+                    "Wi-Fi scan was cancelled because the Activity was destroyed",
+                    null
+                )
+            } catch (_: Exception) {
+                // The Flutter engine may already be detached during Activity teardown.
+            }
+        }
+        super.onDestroy()
+    }
 
     private fun startDisplayInfoListeners() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
@@ -390,56 +473,92 @@ class MainActivity : FlutterActivity() {
                 }
 
                 "scanWifiNetworks" -> {
+                    var pendingReceiver: BroadcastReceiver? = null
                     try {
+                        val appContext = applicationContext
                         val wifiManager =
-                            applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+                            appContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
                         if (!wifiManager.isWifiEnabled) {
                             result.success(
                                 mapOf(
                                     "wifiEnabled" to false,
                                     "scanRequested" to false,
+                                    "scanCompleted" to false,
+                                    "scanResultsUpdated" to false,
+                                    "scanTimestampMs" to System.currentTimeMillis(),
                                     "networks" to emptyList<Map<String, Any?>>()
                                 )
                             )
                             return@setMethodCallHandler
                         }
 
-                        val scanRequested = wifiManager.startScan()
-                        Handler(Looper.getMainLooper()).postDelayed({
-                            try {
-                                val networks = wifiManager.scanResults.orEmpty()
-                                    .map { scan ->
-                                        mapOf(
-                                            "ssid" to scan.SSID.orEmpty().ifBlank { "Hidden network" },
-                                            "frequencyMhz" to scan.frequency,
-                                            "channel" to wifiChannel(scan.frequency),
-                                            "band" to wifiBand(scan.frequency),
-                                            "channelWidthMhz" to wifiChannelWidthMhz(scan),
-                                            "centerFrequenciesMhz" to wifiChannelCentersMhz(scan),
-                                            "channelWidthLabel" to wifiChannelWidthLabel(scan),
-                                            "wifiStandardCode" to wifiStandardCode(scan),
-                                            "levelDbm" to scan.level,
-                                            "capabilities" to scan.capabilities.orEmpty()
-                                        )
-                                    }
-                                    .sortedByDescending { (it["levelDbm"] as? Int) ?: -127 }
-
-                                result.success(
-                                    mapOf(
-                                        "wifiEnabled" to true,
-                                        "scanRequested" to scanRequested,
-                                        "networks" to networks
-                                    )
+                        var scanRequested = false
+                        val receiver = object : BroadcastReceiver() {
+                            override fun onReceive(context: Context?, intent: Intent?) {
+                                if (intent?.action != WifiManager.SCAN_RESULTS_AVAILABLE_ACTION) {
+                                    return
+                                }
+                                unregisterWifiScanReceiver(this)
+                                val updated = intent.getBooleanExtra(
+                                    WifiManager.EXTRA_RESULTS_UPDATED,
+                                    false
                                 )
-                            } catch (e: SecurityException) {
-                                result.error("WIFI_PERMISSION_DENIED", "Location permission is required for Wi-Fi scan results", null)
-                            } catch (e: Exception) {
-                                result.error("WIFI_SCAN_ERROR", e.message, null)
+                                completeWifiScan(
+                                    wifiManager = wifiManager,
+                                    scanRequested = scanRequested,
+                                    scanCompleted = true,
+                                    scanResultsUpdated = updated,
+                                    result = result
+                                )
                             }
-                        }, 3000L)
+                        }
+                        pendingReceiver = receiver
+                        pendingWifiScanResults[receiver] = result
+                        val filter = IntentFilter(WifiManager.SCAN_RESULTS_AVAILABLE_ACTION)
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            appContext.registerReceiver(
+                                receiver,
+                                filter,
+                                Context.RECEIVER_NOT_EXPORTED
+                            )
+                        } else {
+                            @Suppress("DEPRECATION")
+                            appContext.registerReceiver(receiver, filter)
+                        }
+
+                        val timeout = Runnable {
+                            unregisterWifiScanReceiver(receiver)
+                            completeWifiScan(
+                                wifiManager = wifiManager,
+                                scanRequested = scanRequested,
+                                scanCompleted = false,
+                                scanResultsUpdated = null,
+                                result = result
+                            )
+                        }
+                        pendingWifiScanTimeouts[receiver] = timeout
+                        wifiScanHandler.postDelayed(timeout, wifiScanTimeoutMs)
+
+                        scanRequested = wifiManager.startScan()
+                        if (!scanRequested) {
+                            unregisterWifiScanReceiver(receiver)
+                            completeWifiScan(
+                                wifiManager = wifiManager,
+                                scanRequested = false,
+                                scanCompleted = false,
+                                scanResultsUpdated = false,
+                                result = result
+                            )
+                        }
                     } catch (e: SecurityException) {
-                        result.error("WIFI_PERMISSION_DENIED", "Wi-Fi scan permission is required", null)
+                        pendingReceiver?.let(::unregisterWifiScanReceiver)
+                        result.error(
+                            "WIFI_PERMISSION_DENIED",
+                            "Wi-Fi scan permission is required",
+                            null
+                        )
                     } catch (e: Exception) {
+                        pendingReceiver?.let(::unregisterWifiScanReceiver)
                         result.error("WIFI_SCAN_ERROR", e.message, null)
                     }
                 }
