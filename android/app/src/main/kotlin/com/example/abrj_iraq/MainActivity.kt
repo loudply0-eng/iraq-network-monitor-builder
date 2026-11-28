@@ -153,6 +153,18 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private fun wifiChannelWidthLabel(scan: android.net.wifi.ScanResult): String {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return "20 MHz"
+        return when (scan.channelWidth) {
+            android.net.wifi.ScanResult.CHANNEL_WIDTH_40MHZ -> "40 MHz"
+            android.net.wifi.ScanResult.CHANNEL_WIDTH_80MHZ -> "80 MHz"
+            android.net.wifi.ScanResult.CHANNEL_WIDTH_160MHZ -> "160 MHz"
+            android.net.wifi.ScanResult.CHANNEL_WIDTH_320MHZ -> "320 MHz"
+            android.net.wifi.ScanResult.CHANNEL_WIDTH_80MHZ_PLUS_MHZ -> "80+80 MHz"
+            else -> "20 MHz"
+        }
+    }
+
     private fun wifiChannelCentersMhz(scan: android.net.wifi.ScanResult): List<Int> {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M ||
             scan.channelWidth == android.net.wifi.ScanResult.CHANNEL_WIDTH_20MHZ
@@ -395,6 +407,7 @@ class MainActivity : FlutterActivity() {
                                             "band" to wifiBand(scan.frequency),
                                             "channelWidthMhz" to wifiChannelWidthMhz(scan),
                                             "centerFrequenciesMhz" to wifiChannelCentersMhz(scan),
+                                            "channelWidthLabel" to wifiChannelWidthLabel(scan),
                                             "levelDbm" to scan.level,
                                             "capabilities" to scan.capabilities.orEmpty()
                                         )
