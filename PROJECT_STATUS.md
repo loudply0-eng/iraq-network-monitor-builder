@@ -35,7 +35,7 @@ This is the canonical hand-off document for future development sessions. The pub
 - App-specific Ed25519 signature: `https://mahmoudaljuorany.store/updates/iraq-network-monitor/version.json.sig`.
 - Published APK SHA-256: `7549ddb5c66f535a3fa1261012006f875346d52eb8d24115250ce6e388c92c28`.
 - APK certificate SHA-256: `f29ff0e87eabbe89ce0664727652e870eddca3acbfbfe9fab18505e0340b62b8` (matches the established production certificate).
-- The SFTP publication and public APK/manifest/signature verification all passed. Optional public changelog endpoints returned HTTP 404 and were explicitly non-blocking; the workflow did not claim those public changelog copies were verified.
+- The SFTP publication and public APK/manifest/signature verification all passed. The workflow uploaded changelog.json through SFTP, but both public changelog URLs returned HTTP 404; this optional check was non-blocking. README therefore links to the canonical changelog.json in this GitHub repository instead of presenting a broken server URL.
 - Treat run #221 as the current confirmed production release.
 
 ### Previous production release — 1.0.34+37
