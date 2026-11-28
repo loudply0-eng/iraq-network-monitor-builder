@@ -2,12 +2,12 @@
   "latest_version": "1.0.34+37",
   "notes_ar": [
     "إصلاح تعطل محلل Wi-Fi عند ترتيب قنوات التوصية، مع اختبارات تمنع رجوع الخطأ.",
-    "توسيع توصيات القنوات لتشمل نطاق 6 GHz وقنوات PSC.",
-    "تحسين تقدير ازدحام القنوات باستخدام عرض القناة وقوة الإشارة من نتائج مسح أندرويد."
+    "توسيع توصيات القنوات لتشمل 2.4 و5 و6 GHz مع تحليل عرض القناة وقوة الإشارة ومراكز القنوات العريضة.",
+    "مواءمة القنوات المقترحة مع نطاقات أنظمة الوصول اللاسلكي في لائحة هيئة الإعلام والاتصالات العراقية، مع تنبيهات DFS/TPC."
   ],
   "notes_en": [
     "Fix a Wi-Fi analyzer crash caused by sorting immutable recommendation lists, with regression tests.",
-    "Extend channel recommendations to the 6 GHz band and its Preferred Scanning Channels.",
-    "Improve channel congestion estimates using channel bandwidth and signal strength from Android scan results."
+    "Expand 2.4, 5 and 6 GHz recommendations using channel width, signal strength and wide-channel centre segments.",
+    "Align channel suggestions with Iraq Communications and Media Commission Wireless Access Systems allocations and add DFS/TPC notices."
   ]
 }
