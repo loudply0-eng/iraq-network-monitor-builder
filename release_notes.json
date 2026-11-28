@@ -1,13 +1,13 @@
 {
-  "latest_version": "1.0.35+38",
+  "latest_version": "1.0.36+39",
   "notes_ar": [
-    "إظهار معيار Wi-Fi لكل شبكة مكتشفة: Wi-Fi 4 و5 و6 و6E و7، مع إظهار WiGig بشكل منفصل.",
-    "تمييز شبكات WPA2 وWPA3 والشبكات الانتقالية والمؤسسية وOWE وWEP والشبكات المفتوحة.",
-    "عرض عبارة غير متاح عند غياب معلومة المعيار أو الحماية بدلاً من تخمينها."
+    "تحويل فحص Wi-Fi إلى انتظار إشعار اكتمال المسح من أندرويد بدلاً من الانتظار الثابت ثم قراءة النتائج.",
+    "تمييز النتائج التي حدثت فعلاً عن النتائج غير المتغيرة أو المخزنة، وإظهار مهلة انتظار عند عدم اكتمال المسح.",
+    "تنظيف مستقبل إشعارات المسح ومؤقت الانتظار عند اكتمال العملية أو تعذرها أو إغلاق الشاشة لمنع تسرب الموارد."
   ],
   "notes_en": [
-    "Show the advertised Wi-Fi standard for each detected network: Wi-Fi 4, 5, 6, 6E and 7, with WiGig identified separately.",
-    "Distinguish WPA2, WPA3, transition, enterprise, OWE, WEP and open networks.",
-    "Show unavailable when standard or security metadata is missing instead of guessing."
+    "Wait for Android's Wi-Fi scan-completion broadcast instead of using a fixed delay before reading results.",
+    "Distinguish genuinely updated scan results from unchanged/cached results and report scan timeouts explicitly.",
+    "Unregister the scan receiver and cancel its timeout on completion, failure, or Activity destruction to prevent resource leaks."
   ]
 }
