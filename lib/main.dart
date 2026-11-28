@@ -2471,8 +2471,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       builder: (dialogContext) => AlertDialog(
         title: Text(tr('تأكيد اختبار سرعة الإنترنت', 'Confirm internet speed test')),
         content: Text(tr(
-          'سيتم فحص الاتصال عبر خوادم Cloudflare. الحد الأعلى للنقل في هذا الاختيار هو ${profile.maximumTransferMiB.toStringAsFixed(0)} MiB (تنزيل ورفع)، وقد يستهلك بيانات الهاتف. سيرسل التطبيق بيانات اختبار عشوائية فقط، وليس ملفاتك. توضح Cloudflare أن نتائج اختبارات السرعة تُجمع لتحليل جودة الاتصال. هل توافق على بدء الفحص؟',
-          'This test uses Cloudflare edge servers. The selected test can transfer up to ${profile.maximumTransferMiB.toStringAsFixed(0)} MiB in total (download plus upload) and may use mobile data. The app sends generated test bytes, not your files. Cloudflare states that speed-test measurements are collected for aggregated connection-quality insights. Continue?',
+          'سيتم فحص الاتصال عبر خوادم Cloudflare. حجم بيانات الاختبار في هذا الاختيار يصل إلى ${profile.maximumTransferMiB.toStringAsFixed(0)} MiB (تنزيل ورفع)، وقد يكون استهلاك الشبكة أعلى قليلاً بسبب الترويسات والاتصال. قد يستهلك باقة الهاتف. سيرسل التطبيق بيانات اختبار عشوائية فقط، وليس ملفاتك. توضح Cloudflare أن نتائج الاختبار تُجمع لتحليل جودة الاتصال. هل توافق على بدء الفحص؟',
+          'This test uses Cloudflare edge servers. The selected test sends up to ${profile.maximumTransferMiB.toStringAsFixed(0)} MiB of payload in total (download plus upload). Actual network usage can be slightly higher due to connection and protocol overhead, and may use mobile data. The app sends generated test bytes, not your files. Cloudflare states that speed-test measurements are collected for aggregated connection-quality insights. Continue?',
         )),
         actions: [
           TextButton(
@@ -2599,8 +2599,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
           const SizedBox(height: 8),
           Text(
             tr(
-              'الحد الأقصى: ${selectedInternetSpeedProfile.maximumTransferMiB.toStringAsFixed(0)} MiB إجمالاً. لن يبدأ النقل إلا بعد موافقتك.',
-              'Maximum transfer: ${selectedInternetSpeedProfile.maximumTransferMiB.toStringAsFixed(0)} MiB total. No data is transferred until you confirm.',
+              'حجم بيانات الاختبار: حتى ${selectedInternetSpeedProfile.maximumTransferMiB.toStringAsFixed(0)} MiB، مع زيادة بسيطة محتملة بسبب بروتوكول الاتصال. لن يبدأ النقل إلا بعد موافقتك.',
+              'Test payload: up to ${selectedInternetSpeedProfile.maximumTransferMiB.toStringAsFixed(0)} MiB. Actual network usage may be slightly higher due to protocol overhead. No transfer starts until you confirm.',
             ),
             style: TextStyle(color: mutedTextColor, fontSize: 10, height: 1.4),
           ),
