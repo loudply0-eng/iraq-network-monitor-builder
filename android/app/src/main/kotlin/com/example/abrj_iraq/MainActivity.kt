@@ -12,6 +12,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.net.Network
 import android.net.wifi.WifiInfo
 import android.os.Build
 import android.provider.Settings
@@ -70,34 +71,44 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private fun connectedWifiNetwork(connectivityManager: ConnectivityManager): Network? {
+        val activeNetwork = connectivityManager.activeNetwork
+        if (
+            activeNetwork != null &&
+            connectivityManager.getNetworkCapabilities(activeNetwork)
+                ?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+        ) {
+            return activeNetwork
+        }
+
+        // Include an underlying Wi-Fi network when a VPN is the active default network.
+        @Suppress("DEPRECATION")
+        val availableNetworks = connectivityManager.allNetworks
+        return availableNetworks.firstOrNull { network ->
+            connectivityManager.getNetworkCapabilities(network)
+                ?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun legacyWifiConnectionInfo(wifiManager: WifiManager): WifiInfo? {
+        return wifiManager.connectionInfo
+    }
+
     private fun connectedWifiInfo(): Map<String, Any?> {
         val connectivityManager =
             getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         val wifiManager =
             applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
 
-        val activeNetwork = connectivityManager.activeNetwork
-        val activeCapabilities = activeNetwork?.let {
-            connectivityManager.getNetworkCapabilities(it)
-        }
-        @Suppress("DEPRECATION")
-        val wifiNetwork = if (
-            activeNetwork != null &&
-            activeCapabilities?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
-        ) {
-            activeNetwork
-        } else {
-            connectivityManager.allNetworks.firstOrNull { network ->
-                connectivityManager.getNetworkCapabilities(network)
-                    ?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
-            }
-        }
-
+        val wifiNetwork = connectedWifiNetwork(connectivityManager)
         val capabilities = wifiNetwork?.let {
             connectivityManager.getNetworkCapabilities(it)
         }
-        val isConnected = capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
-        if (!isConnected) {
+        if (
+            capabilities == null ||
+            !capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+        ) {
             return mapOf(
                 "connected" to false,
                 "timestampMs" to System.currentTimeMillis()
@@ -105,11 +116,10 @@ class MainActivity : FlutterActivity() {
         }
 
         val wifiInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            capabilities.transportInfo as? WifiInfo
-                ?: @Suppress("DEPRECATION") wifiManager.connectionInfo
+            (capabilities.transportInfo as? WifiInfo)
+                ?: legacyWifiConnectionInfo(wifiManager)
         } else {
-            @Suppress("DEPRECATION")
-            wifiManager.connectionInfo
+            legacyWifiConnectionInfo(wifiManager)
         }
         val linkProperties = wifiNetwork?.let {
             connectivityManager.getLinkProperties(it)
