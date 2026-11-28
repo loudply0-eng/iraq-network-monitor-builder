@@ -8,8 +8,8 @@ This is the canonical hand-off document for future development sessions. The pub
 
 - Repository: `loudply0-eng/iraq-network-monitor-builder`
 - Default branch: `main`
-- Audited application source commit: `41269c4ed645f07429486ae9c37dbd8f050182fa` (2026-11-28; merged source for `1.0.31+34`).
-- App version recorded in `pubspec.yaml`, `release_notes.json`, and `changelog.json`: `1.0.31+34`.
+- Audited application source commit: `13ad8a0b732faf341b678dff63a2addbf8c018ad` (2026-11-28; merged source for `1.0.33+36`).
+- App version recorded in `pubspec.yaml`, `release_notes.json`, and `changelog.json`: `1.0.33+36`.
 - Android application ID: `com.example.abrj_iraq`.
 - Flutter SDK: `3.50.0`, pinned to official source commit `ab2912035e160d9cad6306df307576da6128ebdb`.
 - Java: 17.
@@ -17,7 +17,37 @@ This is the canonical hand-off document for future development sessions. The pub
 
 ## Confirmed release history
 
-### Current production release — 1.0.31+34
+### Current production release — 1.0.33+36
+
+- Public builder Actions run #197, run ID `46161043243`, source commit `13ad8a0b732faf341b678dff63a2addbf8c018ad`.
+- Completed successfully on 2026-11-28.
+- PR #33 hardened UDP/DNS diagnostics: the service validates the echoed DNS question before accepting a response, separates local UDP socket/send failures from unanswered network probes, calculates DNS response loss only over attempts with a network outcome, and displays local transport failures separately.
+- Regression tests cover mismatched transaction IDs and questions, malformed/empty question sections, DNS error responses, and loss calculations when local transport failures are present.
+- PR CI run ID `46159530922` passed Flutter analysis, widget/unit tests, the ARM64 debug APK build, and artifact upload before merge.
+- The trusted production run passed Flutter analysis and tests, release gating, original Android keystore validation, separate OTA signing-key validation, signed release APK build, APK signer identity validation, Ed25519 manifest signing, SFTP publication, public manifest/signature verification, and SHA-256 verification of the downloaded APK from both public paths.
+- APK filename: `iraq-network-monitor-1.0.33-36.apk`.
+- Published direct APK: `https://mahmoudaljuorany.store/iraq-network-monitor-1.0.33-36.apk`.
+- Published app-specific OTA APK: `https://mahmoudaljuorany.store/updates/iraq-network-monitor/iraq-network-monitor-1.0.33-36.apk`.
+- Legacy manifest: `https://mahmoudaljuorany.store/version.json`.
+- App-specific manifest: `https://mahmoudaljuorany.store/updates/iraq-network-monitor/version.json`.
+- App-specific Ed25519 signature: `https://mahmoudaljuorany.store/updates/iraq-network-monitor/version.json.sig`.
+- APK certificate SHA-256: `f29ff0e87eabbe89ce0664727652e870eddca3acbfbfe9fab18505e0340b62b8` (matches the established production certificate).
+- The workflow verified the published legacy and app-specific manifests, verified the published Ed25519 signature, downloaded the APK from both public paths, and confirmed both downloaded hashes match the signed build.
+- Treat run #197 as the current confirmed production release.
+
+### Previous production release — 1.0.32+35
+
+- Public builder Actions run #190, run ID `46158266448`, source commit `079caafe2e259355f05cd61450359070f5aa19ac`.
+- Completed successfully on 2026-11-28.
+- Added UDP/53 DNS response diagnostics against Cloudflare (`1.1.1.1`), Google (`8.8.8.8`), and Quad9 (`9.9.9.9`), with eight attempts per resolver, response time, DNS error counts, and DNS-response loss. This is not a general IP/ICMP packet-loss test.
+- APK filename: `iraq-network-monitor-1.0.32-35.apk`.
+- Published direct APK: `https://mahmoudaljuorany.store/iraq-network-monitor-1.0.32-35.apk`.
+- Published app-specific OTA APK: `https://mahmoudaljuorany.store/updates/iraq-network-monitor/iraq-network-monitor-1.0.32-35.apk`.
+- Published APK SHA-256: `8f6f9d59d7eded142062a42652eaf64dfb14109a1ccd001a55f1d3607f8605b5`.
+- The production workflow validated the original signing certificate, signed and verified the app-specific Ed25519 manifest, and verified the SHA-256 of downloaded APKs from both public paths.
+- Superseded by production release `1.0.33+36`; retained here as release history.
+
+### Previous production release — 1.0.31+34
 
 - Public builder Actions run #181, run ID `46155446810`, source commit `41269c4ed645f07429486ae9c37dbd8f050182fa`.
 - Completed successfully on 2026-11-28.
@@ -35,7 +65,7 @@ This is the canonical hand-off document for future development sessions. The pub
 - Published APK SHA-256: `18487637f5acbde9c2b113676b6fb9607801664fefab34b1dbbac26ab2556695`.
 - APK certificate SHA-256: `f29ff0e87eabbe89ce0664727652e870eddca3acbfbfe9fab18505e0340b62b8` (matches the established production certificate).
 - The workflow verified the published manifest and signature bytes, verified the Ed25519 signature, downloaded the APK from both public paths, and confirmed both downloaded hashes match the signed build.
-- Treat run #181 as the current confirmed production release.
+- Superseded by production release `1.0.33+36`; retained here as release history.
 
 ### Previous production release — 1.0.30+33
 
