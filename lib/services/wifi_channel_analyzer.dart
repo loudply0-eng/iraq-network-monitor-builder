@@ -48,9 +48,9 @@ class WifiChannelAnalyzer {
             ((20 + observation.channelWidthMhz) / 2) - distanceMhz;
         if (overlapMhz <= 0) continue;
 
-        final overlapRatio = (overlapMhz / 20).clamp(0.0, 1.0);
+        final overlapRatio = (overlapMhz / 20).clamp(0.0, 1.0).toDouble();
         final signalWeight =
-            1 + ((observation.signalDbm + 100).clamp(0, 60) / 20);
+            (1 + (observation.signalDbm + 100).clamp(0, 60) / 20).toDouble();
         score += overlapRatio * signalWeight;
       }
 
@@ -102,7 +102,7 @@ class WifiChannelAnalyzer {
     return _WifiObservation(
       frequencyMhz: frequency,
       channelWidthMhz: normalizedWidth,
-      signalDbm: signal.clamp(-100, -40),
+      signalDbm: signal.clamp(-100, -40).toInt(),
     );
   }
 }
