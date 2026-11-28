@@ -625,7 +625,6 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   bool testingInternetSpeed = false;
   double internetSpeedProgress = 0;
   String internetSpeedStatus = '';
-  double? internetSpeedLiveMbps;
   InternetSpeedTestResult? internetSpeedResult;
   bool showHeatmap = false;
   bool showDriveTest = true;
@@ -2494,7 +2493,6 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       testingInternetSpeed = true;
       internetSpeedProgress = 0;
       internetSpeedStatus = tr('جاري تهيئة الاختبار...', 'Preparing the speed test...');
-      internetSpeedLiveMbps = null;
       internetSpeedResult = null;
     });
 
@@ -2506,7 +2504,6 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
           setState(() {
             internetSpeedProgress = progress.overallProgress.clamp(0.0, 1.0).toDouble();
             internetSpeedStatus = _internetSpeedProgressLabel(progress);
-            internetSpeedLiveMbps = progress.currentMbps;
           });
         },
       );
@@ -2661,7 +2658,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                 ),
                 Chip(
                   avatar: const Icon(Icons.swap_vert, size: 16),
-                  label: Text('${result.httpJitterMs.toStringAsFixed(1)} ms variation'),
+                  label: Text('${result.httpVariationMs.toStringAsFixed(1)} ms variation'),
                 ),
               ],
             ),
