@@ -61,6 +61,13 @@ void main() {
       );
     });
 
+    test('does not mistake legacy WPA-PSK for WPA2', () {
+      expect(
+        WifiNetworkMetadata.securityLabel('[WPA-PSK-TKIP][ESS]'),
+        'WPA قديم',
+      );
+    });
+
     test('identifies OWE, WEP and open networks distinctly', () {
       expect(
         WifiNetworkMetadata.securityLabel('[OWE_TRANSITION][ESS]'),
