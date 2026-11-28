@@ -1,13 +1,13 @@
 {
-  "latest_version": "1.0.37+40",
+  "latest_version": "1.0.38+41",
   "notes_ar": [
-    "إضافة لوحة معلومات اتصال Wi-Fi الحالي تعرض اسم الشبكة والنطاق والتردد والقناة وقوة الإشارة RSSI عند توفرها.",
-    "إظهار معدلات الربط اللاسلكي TX/RX والبوابة الافتراضية من بيانات اتصال أندرويد دون تخمين القيم غير المتاحة.",
-    "توضيح أن معدلات الربط بين الهاتف والراوتر ليست قياساً لسرعة الإنترنت، مع اختبارات لمعالجة القيم المخفية وغير الصالحة."
+    "إضافة تقييم أمني لشبكات Wi-Fi المكتشفة بدلاً من الاكتفاء بعرض نوع الحماية.",
+    "تصنيف WPA3 كحماية قوية وWPA2 كشبكة محمية، مع تمييز وضع التوافق WPA2/WPA3 وOWE.",
+    "تحذير منفصل للشبكات المفتوحة وWEP وWPA القديم وTKIP، مع نصائح واضحة وعدم تخمين الحماية عند غياب البيانات."
   ],
   "notes_en": [
-    "Add a current Wi-Fi connection panel with SSID, band, frequency, channel and RSSI where Android exposes them.",
-    "Show negotiated TX/RX Wi-Fi link rates and the default gateway without guessing unavailable values.",
-    "Clarify that phone-to-router link rates are not internet speed measurements, with tests for hidden and invalid platform values."
+    "Add a security assessment for nearby Wi-Fi networks instead of only displaying the advertised security mode.",
+    "Classify WPA3 as strong and WPA2 as protected, while distinguishing WPA2/WPA3 transition and OWE modes.",
+    "Separately warn about open networks, WEP, legacy WPA and TKIP, with practical guidance and no guesses when scan data is missing."
   ]
 }
