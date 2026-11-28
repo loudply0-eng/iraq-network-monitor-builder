@@ -8,8 +8,8 @@ This is the canonical hand-off document for future development sessions. The pub
 
 - Repository: `loudply0-eng/iraq-network-monitor-builder`
 - Default branch: `main`
-- Audited application source commit: `13ad8a0b732faf341b678dff63a2addbf8c018ad` (2026-11-28; merged source for `1.0.33+36`).
-- App version recorded in `pubspec.yaml`, `release_notes.json`, and `changelog.json`: `1.0.33+36`.
+- Audited application source commit: `059346b9ca60ecc9a3534d51b18804a97cee510e` (2026-11-28; merged source for `1.0.35+38`).
+- App version recorded in `pubspec.yaml`, `release_notes.json`, and `changelog.json`: `1.0.35+38`.
 - Android application ID: `com.example.abrj_iraq`.
 - Flutter SDK: `3.50.0`, pinned to official source commit `ab2912035e160d9cad6306df307576da6128ebdb`.
 - Java: 17.
@@ -17,7 +17,49 @@ This is the canonical hand-off document for future development sessions. The pub
 
 ## Confirmed release history
 
-### Current production release — 1.0.33+36
+### Current production release — 1.0.35+38
+
+- Public builder Actions run #221, run ID `46165120625`, source commit `059346b9ca60ecc9a3534d51b18804a97cee510e`.
+- Completed successfully on 2026-11-28.
+- PR #36 added Wi-Fi standard identification from Android's `ScanResult.wifiStandard` (API 30+), showing Wi-Fi 4/5/6/6E/7 and identifying WiGig separately. Older Android versions or unknown values display an unavailable label instead of a guessed generation.
+- The Wi-Fi analyzer now distinguishes WPA2/WPA3 personal and enterprise, WPA2/WPA3 transition, OWE, WEP, legacy WPA, open networks, and unavailable/unknown capability data.
+- Regression tests specifically ensure Wi-Fi 6E is distinguished from Wi-Fi 6 by the observed band and that legacy WPA-PSK is not misclassified as WPA2.
+- PR CI run #219 (run ID `46164633010`) passed Flutter analysis, all widget/unit tests, and the unsigned ARM64 debug APK build before merge.
+- The trusted production run passed Flutter analysis and tests, release gating, original Android keystore validation, separate OTA signing-key validation, signed release APK build, APK signer identity verification, Ed25519 manifest signing, SFTP publication, public manifest/signature byte comparison, public Ed25519 signature verification, and SHA-256 verification of the APK downloaded from both public paths.
+- APK filename: `iraq-network-monitor-1.0.35-38.apk`.
+- APK artifact: `iraq-network-monitor-release-221` (23,966,528 bytes).
+- Published direct APK: `https://mahmoudaljuorany.store/iraq-network-monitor-1.0.35-38.apk`.
+- Published app-specific OTA APK: `https://mahmoudaljuorany.store/updates/iraq-network-monitor/iraq-network-monitor-1.0.35-38.apk`.
+- Legacy manifest: `https://mahmoudaljuorany.store/version.json`.
+- App-specific manifest: `https://mahmoudaljuorany.store/updates/iraq-network-monitor/version.json`.
+- App-specific Ed25519 signature: `https://mahmoudaljuorany.store/updates/iraq-network-monitor/version.json.sig`.
+- Published APK SHA-256: `7549ddb5c66f535a3fa1261012006f875346d52eb8d24115250ce6e388c92c28`.
+- APK certificate SHA-256: `f29ff0e87eabbe89ce0664727652e870eddca3acbfbfe9fab18505e0340b62b8` (matches the established production certificate).
+- The SFTP publication and public APK/manifest/signature verification all passed. The workflow uploaded changelog.json through SFTP, but both public changelog URLs returned HTTP 404; this optional check was non-blocking. README therefore links to the canonical changelog.json in this GitHub repository instead of presenting a broken server URL.
+- Treat run #221 as the current confirmed production release.
+
+### Previous production release — 1.0.34+37
+
+- Public builder Actions run #214, run ID `46164282684`, source commit `083e9d83d0b53dacaaa0ad17f8fce55f113af5e2`.
+- Completed successfully on 2026-11-28.
+- PR #35 fixed the Wi-Fi channel recommendation crash caused by sorting immutable lists and added a testable bandwidth-aware analyzer.
+- Wi-Fi channel overlap scoring uses signal strength, reported channel width, and Android's wide-channel centre frequencies; 80+80 MHz is represented as two independent segments, and 320 MHz is recognized.
+- The recommended 2.4/5/6 GHz channels are constrained to the Iraq CMC WAS frequency allocations; 6 GHz PSC suggestions stay within 5945–6425 MHz, with DFS/TPC guidance for the relevant 5 GHz range.
+- PR CI run #213 (run ID `46163672702`) passed Flutter analysis, all widget/unit tests, and the unsigned ARM64 debug APK build before merge.
+- The trusted production run passed Flutter analysis and tests, release gating, original Android keystore validation, separate OTA signing-key validation, signed release APK build, APK signer identity verification, Ed25519 manifest signing, SFTP publication, public manifest/signature byte comparison, public Ed25519 signature verification, and SHA-256 verification of the APK downloaded from both public paths.
+- APK filename: `iraq-network-monitor-1.0.34-37.apk`.
+- APK artifact: `iraq-network-monitor-release-214` (23,963,988 bytes).
+- Published direct APK: `https://mahmoudaljuorany.store/iraq-network-monitor-1.0.34-37.apk`.
+- Published app-specific OTA APK: `https://mahmoudaljuorany.store/updates/iraq-network-monitor/iraq-network-monitor-1.0.34-37.apk`.
+- Legacy manifest: `https://mahmoudaljuorany.store/version.json`.
+- App-specific manifest: `https://mahmoudaljuorany.store/updates/iraq-network-monitor/version.json`.
+- App-specific Ed25519 signature: `https://mahmoudaljuorany.store/updates/iraq-network-monitor/version.json.sig`.
+- Published APK SHA-256: `562bd4db110258116be649aa0fbc889771e0613f7a4897d9a94383e4ed00e835`.
+- APK certificate SHA-256: `f29ff0e87eabbe89ce0664727652e870eddca3acbfbfe9fab18505e0340b62b8` (matches the established production certificate).
+- The SFTP publication and public APK/manifest/signature verification all passed. Optional public changelog endpoints returned HTTP 404 and were explicitly non-blocking; the workflow did not claim those public changelog copies were verified.
+- Treat run #214 as the previous confirmed production release.
+
+### Previous production release — 1.0.33+36
 
 - Public builder Actions run #197, run ID `46161043243`, source commit `13ad8a0b732faf341b678dff63a2addbf8c018ad`.
 - Completed successfully on 2026-11-28.
@@ -33,7 +75,7 @@ This is the canonical hand-off document for future development sessions. The pub
 - App-specific Ed25519 signature: `https://mahmoudaljuorany.store/updates/iraq-network-monitor/version.json.sig`.
 - APK certificate SHA-256: `f29ff0e87eabbe89ce0664727652e870eddca3acbfbfe9fab18505e0340b62b8` (matches the established production certificate).
 - The workflow verified the published legacy and app-specific manifests, verified the published Ed25519 signature, downloaded the APK from both public paths, and confirmed both downloaded hashes match the signed build.
-- Treat run #197 as the current confirmed production release.
+- Treat run #197 as a previous confirmed production release.
 
 ### Previous production release — 1.0.32+35
 
@@ -172,7 +214,7 @@ The current audited application source includes:
 
 ### Cellular and Wi-Fi monitoring
 - Cellular signal and radio data: RSRP, RSRQ, RSSI, SINR, band/channel identifiers, cell identity, serving and neighboring cells, and SIM details where Android/device support exposes them.
-- Wi-Fi analyzer with nearby scan results and channel occupancy suggestions limited to the networks Android allows the app to scan.
+- Wi-Fi analyzer with nearby scan results, Iraq-aware channel suggestions, channel-width/centre-frequency overlap estimates, and Wi-Fi 4/5/6/6E/7 identification when Android API 30+ exposes the standard. It classifies WPA2/WPA3, transition, enterprise, OWE, WEP, legacy WPA and open networks from scan capabilities; missing values remain explicitly unavailable. Scan results are still subject to Android permissions, device support and scan throttling.
 - Optional in-app alerts, while the app is open, for signal loss/degradation, cell changes, and 5G detection.
 - Configurable RSRP weak-signal alert threshold from `-120` to `-90 dBm`, with default `-110 dBm`, saved across app restarts.
 - A 5 dB hysteresis rule to reduce repeated weak-signal alerts from small fluctuations.
@@ -219,11 +261,13 @@ Device-dependent cellular fields are not guaranteed on every Android build, mode
 
 ## Next engineering priorities
 
-1. Continue all development, CI, signing, and production releases exclusively through this public repository while the private Actions quota is exhausted.
-2. Preserve the current feature set and production signing identities.
-3. Reconcile any proposed application-source changes against the current `main` before editing; do not import an older application snapshot over the active code.
-4. For the next real app release after `1.0.31+34`, update the app, tests, `pubspec.yaml`, Arabic/English release notes, and changelog together, then run the full trusted release pipeline.
-5. Inspect the final Actions run and publicly downloaded APK/manifest checks before declaring a release complete.
+1. Continue all development, CI, signing, and production releases exclusively through this public repository.
+2. Preserve the application ID, established Android production certificate, and separate Ed25519 OTA signing key.
+3. Audit Wi-Fi scanning end-to-end: verify fresh-scan completion vs cached results, Android permission behavior, scan throttling, 6 GHz availability, and security labels across real devices.
+4. Add connected Wi-Fi diagnostics where Android exposes them (link speed, negotiated TX/RX rates, RSSI, frequency, and gateway details) while clearly distinguishing link rate from measured internet throughput.
+5. Publish `changelog.json` alongside `release_notes.json` to both public metadata paths so the README's change-history link is actually available; the current APK/manifest pipeline succeeds even though optional public changelog URLs return 404.
+6. Add device-level validation for Wi-Fi 6/6E/7 and WPA3 results; CI tests validate classification logic but cannot prove every OEM scan implementation reports complete data.
+7. Continue future feature changes through reviewable PRs, with Flutter analysis, all tests, and ARM64 debug build passing before merge. Publish only after the trusted release pipeline verifies APK identity, manifest signature, and both public APK hashes.
 
 ## Resume instructions
 
