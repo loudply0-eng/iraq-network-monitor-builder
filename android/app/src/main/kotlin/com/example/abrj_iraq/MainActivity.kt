@@ -146,8 +146,29 @@ class MainActivity : FlutterActivity() {
             android.net.wifi.ScanResult.CHANNEL_WIDTH_40MHZ -> 40
             android.net.wifi.ScanResult.CHANNEL_WIDTH_80MHZ -> 80
             android.net.wifi.ScanResult.CHANNEL_WIDTH_160MHZ -> 160
+            android.net.wifi.ScanResult.CHANNEL_WIDTH_320MHZ -> 320
+            // 80+80 MHz has two separate 80 MHz segments, not one contiguous 160 MHz block.
+            android.net.wifi.ScanResult.CHANNEL_WIDTH_80MHZ_PLUS_MHZ -> 80
             else -> 20
         }
+    }
+
+    private fun wifiChannelCentersMhz(scan: android.net.wifi.ScanResult): List<Int> {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M ||
+            scan.channelWidth == android.net.wifi.ScanResult.CHANNEL_WIDTH_20MHZ
+        ) {
+            return listOf(scan.frequency)
+        }
+
+        val centers = if (
+            scan.channelWidth == android.net.wifi.ScanResult.CHANNEL_WIDTH_80MHZ_PLUS_MHZ
+        ) {
+            listOf(scan.centerFreq0, scan.centerFreq1)
+        } else {
+            listOf(scan.centerFreq0)
+        }.filter { it > 0 }
+
+        return centers.ifEmpty { listOf(scan.frequency) }
     }
 
     private fun networkTypeLabel(
@@ -373,6 +394,7 @@ class MainActivity : FlutterActivity() {
                                             "channel" to wifiChannel(scan.frequency),
                                             "band" to wifiBand(scan.frequency),
                                             "channelWidthMhz" to wifiChannelWidthMhz(scan),
+                                            "centerFrequenciesMhz" to wifiChannelCentersMhz(scan),
                                             "levelDbm" to scan.level,
                                             "capabilities" to scan.capabilities.orEmpty()
                                         )
