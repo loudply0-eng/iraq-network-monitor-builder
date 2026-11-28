@@ -769,8 +769,10 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         now.difference(lastGpsSampleAt!) >= const Duration(minutes: 1)) {
       try {
         final position = await Geolocator.getCurrentPosition(
-          desiredAccuracy: LocationAccuracy.low,
-          timeLimit: const Duration(seconds: 8),
+          locationSettings: const LocationSettings(
+            accuracy: LocationAccuracy.low,
+            timeLimit: Duration(seconds: 8),
+          ),
         );
         latitude = position.latitude;
         longitude = position.longitude;
