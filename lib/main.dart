@@ -2504,7 +2504,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         onProgress: (progress) {
           if (!mounted) return;
           setState(() {
-            internetSpeedProgress = progress.overallProgress.clamp(0.0, 1.0);
+            internetSpeedProgress = progress.overallProgress.clamp(0.0, 1.0).toDouble();
             internetSpeedStatus = _internetSpeedProgressLabel(progress);
             internetSpeedLiveMbps = progress.currentMbps;
           });
@@ -2631,7 +2631,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
           if (testingInternetSpeed || internetSpeedStatus.isNotEmpty) ...[
             const SizedBox(height: 10),
             LinearProgressIndicator(
-              value: testingInternetSpeed ? internetSpeedProgress : null,
+              value: internetSpeedProgress,
               minHeight: 6,
               borderRadius: BorderRadius.circular(8),
             ),
