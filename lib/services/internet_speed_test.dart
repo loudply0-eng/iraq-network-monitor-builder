@@ -174,7 +174,7 @@ class InternetSpeedTestService {
         stage: InternetSpeedTestStage.download,
         overallProgress:
             0.15 + 0.45 * (receivedBytes / expectedBytes).clamp(0.0, 1.0),
-        completedUnits: receivedBytes.clamp(0, expectedBytes),
+        completedUnits: receivedBytes.clamp(0, expectedBytes).toInt(),
         totalUnits: expectedBytes,
         transferredBytes: receivedBytes,
         totalBytes: expectedBytes,
@@ -243,7 +243,6 @@ class InternetSpeedTestService {
         ),
       ));
     }
-    stopwatch.stop();
 
     final response = await request.close().timeout(_requestTimeout);
     stopwatch.stop();
