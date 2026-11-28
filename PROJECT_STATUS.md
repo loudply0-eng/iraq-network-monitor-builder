@@ -8,8 +8,8 @@ This is the canonical hand-off document for future development sessions. The pub
 
 - Repository: `loudply0-eng/iraq-network-monitor-builder`
 - Default branch: `main`
-- Audited application source commit: `60231dfa3791a164d004bc6564b6ce6828821cf6` (2026-11-28; release source for `1.0.30+33`).
-- App version recorded in `pubspec.yaml`, `release_notes.json`, and `changelog.json`: `1.0.30+33`.
+- Audited application source commit: `41269c4ed645f07429486ae9c37dbd8f050182fa` (2026-11-28; merged source for `1.0.31+34`).
+- App version recorded in `pubspec.yaml`, `release_notes.json`, and `changelog.json`: `1.0.31+34`.
 - Android application ID: `com.example.abrj_iraq`.
 - Flutter SDK: `3.50.0`, pinned to official source commit `ab2912035e160d9cad6306df307576da6128ebdb`.
 - Java: 17.
@@ -17,7 +17,27 @@ This is the canonical hand-off document for future development sessions. The pub
 
 ## Confirmed release history
 
-### Current production release — 1.0.30+33
+### Current production release — 1.0.31+34
+
+- Public builder Actions run #181, run ID `46155446810`, source commit `41269c4ed645f07429486ae9c37dbd8f050182fa`.
+- Completed successfully on 2026-11-28.
+- PR #30 added a consent-based internet speed test using Cloudflare edge endpoints for HTTP latency samples, download, and upload.
+- Three transfer profiles are available: quick (7 MiB maximum), standard (30 MiB maximum), and detailed (75 MiB maximum); the user is asked for consent before any test traffic is sent, and the test can be cancelled.
+- The results report median HTTP response time, adjacent-sample HTTP response variation, download/upload Mbps, byte totals, and test duration. HTTP response timing is not ICMP ping; the variation value is not a standardized ICMP/RFC jitter measurement or packet-loss test. Upload timing includes waiting for the Cloudflare response headers, so it can be lower than the raw uplink capacity.
+- PR CI run #180 (run ID `46154805129`) passed Flutter analysis, unit/widget tests, and the CI-only unsigned Android debug build before merge.
+- The trusted production run passed Flutter analysis and tests, release gating, original Android keystore validation, separate OTA signing-key validation, signed release APK build, APK signer identity validation, Ed25519 manifest signing, SFTP publication, public manifest/signature verification, and SHA-256 verification of the downloaded APK from both public paths.
+- APK filename: `iraq-network-monitor-1.0.31-34.apk`.
+- Published direct APK: `https://mahmoudaljuorany.store/iraq-network-monitor-1.0.31-34.apk`.
+- Published app-specific OTA APK: `https://mahmoudaljuorany.store/updates/iraq-network-monitor/iraq-network-monitor-1.0.31-34.apk`.
+- Legacy manifest: `https://mahmoudaljuorany.store/version.json`.
+- App-specific manifest: `https://mahmoudaljuorany.store/updates/iraq-network-monitor/version.json`.
+- App-specific Ed25519 signature: `https://mahmoudaljuorany.store/updates/iraq-network-monitor/version.json.sig`.
+- Published APK SHA-256: `18487637f5acbde9c2b113676b6fb9607801664fefab34b1dbbac26ab2556695`.
+- APK certificate SHA-256: `f29ff0e87eabbe89ce0664727652e870eddca3acbfbfe9fab18505e0340b62b8` (matches the established production certificate).
+- The workflow verified the published manifest and signature bytes, verified the Ed25519 signature, downloaded the APK from both public paths, and confirmed both downloaded hashes match the signed build.
+- Treat run #181 as the current confirmed production release.
+
+### Previous production release — 1.0.30+33
 
 - Public builder Actions run #169, run ID `46115056661`, source commit `60231dfa3791a164d004bc6564b6ce6828821cf6`.
 - Completed successfully on 2026-11-28.
@@ -33,7 +53,7 @@ This is the canonical hand-off document for future development sessions. The pub
 - App-specific Ed25519 signature: `https://mahmoudaljuorany.store/updates/iraq-network-monitor/version.json.sig`.
 - Published APK SHA-256: `52d330c9958ac4f4e1553efb511a7cbe3e3120bff7efad78127a16cf945e990a`.
 - The workflow verified the established production APK certificate, the published app-specific Ed25519 manifest signature, and the APK SHA-256 downloaded from both public APK paths.
-- Treat run #169 as the current confirmed production release.
+- Superseded by production release `1.0.31+34`; retained here as release history.
 
 ### Production release — 1.0.29+32
 
@@ -50,7 +70,7 @@ This is the canonical hand-off document for future development sessions. The pub
 - App-specific Ed25519 signature: `https://mahmoudaljuorany.store/updates/iraq-network-monitor/version.json.sig`.
 - Published APK SHA-256: `18f635126a0e0ddbd46a7ff4c4c09cefeab330b1195dbf876a4ceb1761f1bf32`.
 - The APK certificate matched the established production certificate fingerprint below. The workflow also verified the signed app-specific manifest and downloaded APK hashes from both public paths.
-- Treat run #161 as the current confirmed production release.
+- Superseded by production release `1.0.30+33`; retained here as release history.
 
 ### Production release — 1.0.28+31
 
@@ -135,6 +155,7 @@ The current audited application source includes:
 - Signal-history analytics with 15-minute, 1-hour, and all-history filters; reading count; valid-sample counts; average, weakest, and strongest RSRP; average SINR; and distinct-cell count. Missing/invalid measurements are excluded rather than estimated.
 - CSV copy/export and KML export for Google Earth.
 - Path-loss measurement and multi-endpoint TCP diagnostics against Cloudflare (`1.1.1.1:443`), Google (`8.8.8.8:443`), and Quad9 (`9.9.9.9:443`), with three attempts per endpoint and per-endpoint average/min/max plus a simple consecutive-reading variation indicator. These TCP setup measurements are not ICMP ping, standardized jitter, packet-loss, or throughput measurements.
+- Consent-based internet speed test using Cloudflare for HTTP response timing, download, and upload, with three user-selected transfer caps (7/30/75 MiB), live progress, and cancellation. HTTP response-time variation is descriptive only, not standards-based jitter or packet loss.
 
 ### User interface and app maintenance
 - Arabic and English UI.
@@ -171,7 +192,7 @@ Device-dependent cellular fields are not guaranteed on every Android build, mode
 1. Continue all development, CI, signing, and production releases exclusively through this public repository while the private Actions quota is exhausted.
 2. Preserve the current feature set and production signing identities.
 3. Reconcile any proposed application-source changes against the current `main` before editing; do not import an older application snapshot over the active code.
-4. For the next real app release after `1.0.30+33`, update the app, tests, `pubspec.yaml`, Arabic/English release notes, and changelog together, then run the full trusted release pipeline.
+4. For the next real app release after `1.0.31+34`, update the app, tests, `pubspec.yaml`, Arabic/English release notes, and changelog together, then run the full trusted release pipeline.
 5. Inspect the final Actions run and publicly downloaded APK/manifest checks before declaring a release complete.
 
 ## Resume instructions
