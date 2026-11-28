@@ -70,7 +70,7 @@ This is the canonical hand-off document for future development sessions. The pub
 - App-specific Ed25519 signature: `https://mahmoudaljuorany.store/updates/iraq-network-monitor/version.json.sig`.
 - Published APK SHA-256: `18f635126a0e0ddbd46a7ff4c4c09cefeab330b1195dbf876a4ceb1761f1bf32`.
 - The APK certificate matched the established production certificate fingerprint below. The workflow also verified the signed app-specific manifest and downloaded APK hashes from both public paths.
-- Treat run #161 as the current confirmed production release.
+- Superseded by production release `1.0.30+33`; retained here as release history.
 
 ### Production release — 1.0.28+31
 
