@@ -662,11 +662,30 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       pendingReleaseTitle = 'New Iraq Network Monitor update';
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) checkForUpdates();
+      if (mounted) {
+        checkForUpdates();
+        _requestUpdateNotificationPermission();
+      }
     });
     updateCheckTimer = Timer.periodic(const Duration(hours: 6), (_) {
       if (mounted) checkForUpdates();
     });
+  }
+
+  Future<void> _requestUpdateNotificationPermission() async {
+    if (!Platform.isAndroid) return;
+    try {
+      final savedSettings = await AppPreferences._readSettings();
+      if (savedSettings['updateNotificationPermissionPrompted'] == true) return;
+
+      final permission = await Permission.notification.status;
+      if (permission.isDenied) {
+        await Permission.notification.request();
+      }
+      await AppPreferences._save('updateNotificationPermissionPrompted', true);
+    } catch (_) {
+      // Background update checks still work; Android settings can enable notifications later.
+    }
   }
 
   @override
