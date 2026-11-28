@@ -17,6 +17,7 @@ import 'package:permission_handler/permission_handler.dart';
 import 'services/network_alert_rules.dart';
 import 'services/network_diagnostics.dart';
 import 'services/wifi_channel_analyzer.dart';
+import 'services/wifi_network_metadata.dart';
 import 'services/udp_dns_diagnostics.dart';
 import 'services/internet_speed_test.dart';
 import 'services/signal_history_analytics.dart';
@@ -2934,8 +2935,18 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
               final frequency = network['frequencyMhz']?.toString() ?? '—';
               final channelWidth = network['channelWidthLabel']?.toString() ??
                   '${network['channelWidthMhz'] ?? 20} MHz';
+              final standardCode = (network['wifiStandardCode'] as num?)?.toInt();
+              final standard = WifiNetworkMetadata.standardLabel(
+                standardCode,
+                band,
+                english: isEnglish,
+              );
               final level = (network['levelDbm'] as num?)?.toInt();
               final capabilities = network['capabilities']?.toString() ?? '';
+              final security = WifiNetworkMetadata.securityLabel(
+                capabilities,
+                english: isEnglish,
+              );
               final signalColor = level == null
                   ? mutedTextColor
                   : level >= -60
@@ -2950,8 +2961,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                 title: Text(ssid, maxLines: 1, overflow: TextOverflow.ellipsis,
                     style: TextStyle(color: primaryTextColor, fontWeight: FontWeight.w700)),
                 subtitle: Text(
-                  '$band · CH $channel · $frequency MHz · $channelWidth${capabilities.isEmpty ? '' : ' · $capabilities'}',
-                  maxLines: 2,
+                  '$band · CH $channel · $frequency MHz · $channelWidth\n$standard · $security${capabilities.isEmpty ? '' : ' · $capabilities'}',
+                  maxLines: 3,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(color: mutedTextColor, fontSize: 10),
                 ),
