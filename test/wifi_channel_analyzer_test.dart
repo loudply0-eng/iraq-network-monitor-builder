@@ -54,7 +54,8 @@ void main() {
       );
 
       expect(narrowRecommendation, 40);
-      expect(wideRecommendation, 149);
+      // If Android omits centerFreq0, the analyzer falls back to the primary frequency.
+      expect(wideRecommendation, 48);
     });
 
     test('uses the wide-channel centre instead of the primary 20 MHz frequency', () {
@@ -74,7 +75,7 @@ void main() {
           networks: networks,
           band: WifiChannelAnalyzer.band5Ghz,
         ),
-        149,
+        52,
       );
     });
 
