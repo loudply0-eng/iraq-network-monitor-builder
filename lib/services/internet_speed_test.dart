@@ -82,6 +82,13 @@ typedef InternetSpeedProgressCallback = void Function(
   InternetSpeedTestProgress progress,
 );
 
+class _TransferMeasurement {
+  const _TransferMeasurement(this.bytes, this.duration);
+
+  final int bytes;
+  final Duration duration;
+}
+
 class InternetSpeedTestService {
   InternetSpeedTestService({HttpClient Function()? clientFactory})
       : _clientFactory = clientFactory ?? HttpClient.new;
@@ -142,7 +149,7 @@ class InternetSpeedTestService {
     return stopwatch.elapsedMicroseconds / 1000.0;
   }
 
-  Future<int> _download(
+  Future<_TransferMeasurement> _download(
     HttpClient client,
     int expectedBytes,
     InternetSpeedProgressCallback onProgress,
@@ -187,11 +194,10 @@ class InternetSpeedTestService {
     if (stopwatch.elapsedMicroseconds <= 0) {
       throw const HttpException('Download duration was too short to measure');
     }
-    _lastDownloadDuration = stopwatch.elapsed;
-    return receivedBytes;
+    return _TransferMeasurement(receivedBytes, stopwatch.elapsed);
   }
 
-  Future<int> _upload(
+  Future<_TransferMeasurement> _upload(
     HttpClient client,
     int expectedBytes,
     InternetSpeedProgressCallback onProgress,
@@ -240,14 +246,16 @@ class InternetSpeedTestService {
     stopwatch.stop();
 
     final response = await request.close().timeout(_requestTimeout);
+    stopwatch.stop();
     await _ensureSuccess(response, 'Upload');
     await response.drain<void>().timeout(_idleTimeout);
 
     if (stopwatch.elapsedMicroseconds <= 0) {
       throw const HttpException('Upload duration was too short to measure');
     }
-    _lastUploadDuration = stopwatch.elapsed;
-    return sentBytes;
+    // This end-to-end HTTP POST duration includes the server response latency.
+    // It is deliberately conservative rather than timing only the local socket buffer.
+    return _TransferMeasurement(sentBytes, stopwatch.elapsed);
   }
 
   Future<InternetSpeedTestResult> run({
@@ -277,13 +285,13 @@ class InternetSpeedTestService {
         ));
       }
 
-      final downloadBytes = await _download(
+      final download = await _download(
         client,
         profile.downloadBytes,
         onProgress,
       );
       _ensureNotCancelled();
-      final uploadBytes = await _upload(
+      final upload = await _upload(
         client,
         profile.uploadBytes,
         onProgress,
@@ -302,16 +310,15 @@ class InternetSpeedTestService {
           latencySamples,
         ),
         downloadMbps: InternetSpeedTestMath.megabitsPerSecond(
-          downloadBytes,
-          // The final transfer duration is captured independently below.
-          _lastDownloadDuration!,
+          download.bytes,
+          download.duration,
         ),
         uploadMbps: InternetSpeedTestMath.megabitsPerSecond(
-          uploadBytes,
-          _lastUploadDuration!,
+          upload.bytes,
+          upload.duration,
         ),
-        downloadedBytes: downloadBytes,
-        uploadedBytes: uploadBytes,
+        downloadedBytes: download.bytes,
+        uploadedBytes: upload.bytes,
         totalDuration: totalStopwatch.elapsed,
       );
     } catch (error) {
@@ -323,13 +330,8 @@ class InternetSpeedTestService {
       client.close(force: true);
       _client = null;
       _running = false;
-      _lastDownloadDuration = null;
-      _lastUploadDuration = null;
     }
   }
-
-  Duration? _lastDownloadDuration;
-  Duration? _lastUploadDuration;
 }
 
 class InternetSpeedTestMath {
