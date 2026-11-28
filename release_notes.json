@@ -1,13 +1,13 @@
 {
-  "latest_version": "1.0.30+33",
+  "latest_version": "1.0.31+34",
   "notes_ar": [
-    "تطوير أداة تشخيص الاتصال لتفحص ثلاثة خوادم مستقلة: Cloudflare وGoogle وQuad9.",
-    "تنفيذ ثلاث محاولات TCP لكل وجهة وعرض المتوسط والأدنى والأعلى وتذبذب زمن الاتصال ونسبة النجاح.",
-    "توضيح أن القياس هو زمن إنشاء اتصال TCP وليس اختبار ICMP Ping أو سرعة التنزيل والرفع."
+    "إضافة اختبار سرعة إنترنت فعلي لقياس التنزيل والرفع عبر خوادم Cloudflare.",
+    "إظهار زمن استجابة HTTP والتباين بين العينات، مع تقدم مباشر وإمكانية إيقاف الاختبار.",
+    "إضافة ثلاثة أحجام اختبار مع بيان الحد الأعلى لاستهلاك البيانات وموافقة المستخدم قبل النقل."
   ],
   "notes_en": [
-    "Expand connection diagnostics to test three independent endpoints: Cloudflare, Google and Quad9.",
-    "Run three TCP connection attempts per endpoint and show average, minimum, maximum, latency variation and success rate.",
-    "Clarify that the measurement is TCP connection setup time, not ICMP ping or download/upload throughput."
+    "Add a real internet speed test for download and upload using Cloudflare edge servers.",
+    "Show HTTP response time and sample variation with live progress and cancellation.",
+    "Add three test sizes with a visible maximum data-transfer amount and explicit consent before traffic starts."
   ]
 }
