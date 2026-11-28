@@ -16,6 +16,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'services/network_alert_rules.dart';
 import 'services/network_diagnostics.dart';
+import 'services/internet_speed_test.dart';
 import 'services/signal_history_analytics.dart';
 import 'services/update_manifest_verifier.dart';
 
@@ -619,6 +620,13 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   bool testingTcpLatency = false;
   String tcpLatencyResult = '';
   List<TcpEndpointResult> tcpEndpointResults = <TcpEndpointResult>[];
+  InternetSpeedTestProfile selectedInternetSpeedProfile = InternetSpeedTestProfile.standard;
+  InternetSpeedTestService? internetSpeedTestService;
+  bool testingInternetSpeed = false;
+  double internetSpeedProgress = 0;
+  String internetSpeedStatus = '';
+  double? internetSpeedLiveMbps;
+  InternetSpeedTestResult? internetSpeedResult;
   bool showHeatmap = false;
   bool showDriveTest = true;
   int mapStyleIndex = 0;
@@ -2170,6 +2178,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     signalTimer?.cancel();
     updateCheckTimer?.cancel();
+    internetSpeedTestService?.cancel();
     channelInput.dispose();
     distanceInput.dispose();
     frequencyInput.dispose();
@@ -2434,6 +2443,247 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     } finally {
       if (mounted) setState(() => testingTcpLatency = false);
     }
+  }
+
+  String _internetSpeedProgressLabel(InternetSpeedTestProgress progress) {
+    final live = progress.currentMbps == null
+        ? ''
+        : ' · ${progress.currentMbps!.toStringAsFixed(1)} Mbps';
+    return switch (progress.stage) {
+      InternetSpeedTestStage.latency => tr(
+          'قياس زمن استجابة HTTP (${progress.completedUnits}/${progress.totalUnits})',
+          'Measuring HTTP response time (${progress.completedUnits}/${progress.totalUnits})',
+        ),
+      InternetSpeedTestStage.download => tr('سرعة التنزيل$live', 'Download speed$live'),
+      InternetSpeedTestStage.upload => tr('سرعة الرفع$live', 'Upload speed$live'),
+    };
+  }
+
+  String _formatInternetSpeedData(int bytes) {
+    return '${(bytes / (1024 * 1024)).toStringAsFixed(2)} MiB';
+  }
+
+  Future<void> runInternetSpeedTest() async {
+    if (testingInternetSpeed) return;
+    final profile = selectedInternetSpeedProfile;
+    final consent = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(tr('تأكيد اختبار سرعة الإنترنت', 'Confirm internet speed test')),
+        content: Text(tr(
+          'سيتم فحص الاتصال عبر خوادم Cloudflare. الحد الأعلى للنقل في هذا الاختيار هو ${profile.maximumTransferMiB.toStringAsFixed(0)} MiB (تنزيل ورفع)، وقد يستهلك بيانات الهاتف. سيرسل التطبيق بيانات اختبار عشوائية فقط، وليس ملفاتك. توضح Cloudflare أن نتائج اختبارات السرعة تُجمع لتحليل جودة الاتصال. هل توافق على بدء الفحص؟',
+          'This test uses Cloudflare edge servers. The selected test can transfer up to ${profile.maximumTransferMiB.toStringAsFixed(0)} MiB in total (download plus upload) and may use mobile data. The app sends generated test bytes, not your files. Cloudflare states that speed-test measurements are collected for aggregated connection-quality insights. Continue?',
+        )),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: Text(tr('إلغاء', 'Cancel')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: Text(tr('موافق وابدأ', 'Agree and start')),
+          ),
+        ],
+      ),
+    );
+    if (consent != true || !mounted) return;
+
+    final service = InternetSpeedTestService();
+    internetSpeedTestService = service;
+    setState(() {
+      testingInternetSpeed = true;
+      internetSpeedProgress = 0;
+      internetSpeedStatus = tr('جاري تهيئة الاختبار...', 'Preparing the speed test...');
+      internetSpeedLiveMbps = null;
+      internetSpeedResult = null;
+    });
+
+    try {
+      final result = await service.run(
+        profile: profile,
+        onProgress: (progress) {
+          if (!mounted) return;
+          setState(() {
+            internetSpeedProgress = progress.overallProgress.clamp(0.0, 1.0);
+            internetSpeedStatus = _internetSpeedProgressLabel(progress);
+            internetSpeedLiveMbps = progress.currentMbps;
+          });
+        },
+      );
+      if (!mounted) return;
+      setState(() {
+        internetSpeedResult = result;
+        internetSpeedProgress = 1;
+        internetSpeedStatus = tr('اكتمل اختبار السرعة.', 'Speed test completed.');
+      });
+    } on InternetSpeedTestCancelled {
+      if (mounted) {
+        setState(() {
+          internetSpeedStatus = tr('تم إيقاف الاختبار.', 'Speed test cancelled.');
+        });
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          internetSpeedStatus = tr(
+            'تعذر إكمال الاختبار: $error',
+            'Speed test failed: $error',
+          );
+        });
+      }
+    } finally {
+      internetSpeedTestService = null;
+      if (mounted) setState(() => testingInternetSpeed = false);
+    }
+  }
+
+  void cancelInternetSpeedTest() {
+    internetSpeedTestService?.cancel();
+  }
+
+  Widget buildInternetSpeedTestCard() {
+    final result = internetSpeedResult;
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: panelColor,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: accentColor.withValues(alpha: 0.25)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [
+            Icon(Icons.speed, color: accentColor),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                tr('اختبار سرعة الإنترنت', 'Internet speed test'),
+                style: TextStyle(color: primaryTextColor, fontWeight: FontWeight.w800),
+              ),
+            ),
+            Text(
+              'Cloudflare',
+              style: TextStyle(color: mutedTextColor, fontSize: 10, fontWeight: FontWeight.w700),
+            ),
+          ]),
+          const SizedBox(height: 6),
+          Text(
+            tr(
+              'يقيس سرعة التنزيل والرفع الفعلية وزمن استجابة HTTP على الاتصال الحالي. لا يقرأ سرعة البرج ولا يغيّر إعدادات الشبكة.',
+              'Measures real download and upload throughput plus HTTP response time on the active connection. It does not measure tower speed or change network settings.',
+            ),
+            style: TextStyle(color: mutedTextColor, fontSize: 11, height: 1.45),
+          ),
+          const SizedBox(height: 10),
+          DropdownButtonFormField<InternetSpeedTestProfile>(
+            value: selectedInternetSpeedProfile,
+            decoration: InputDecoration(
+              labelText: tr('حجم الاختبار', 'Test size'),
+              border: const OutlineInputBorder(),
+            ),
+            items: InternetSpeedTestProfile.values
+                .map((profile) => DropdownMenuItem(
+                      value: profile,
+                      child: Text(profile.label(isEnglish)),
+                    ))
+                .toList(),
+            onChanged: testingInternetSpeed
+                ? null
+                : (value) {
+                    if (value != null) {
+                      setState(() => selectedInternetSpeedProfile = value);
+                    }
+                  },
+          ),
+          const SizedBox(height: 8),
+          Text(
+            tr(
+              'الحد الأقصى: ${selectedInternetSpeedProfile.maximumTransferMiB.toStringAsFixed(0)} MiB إجمالاً. لن يبدأ النقل إلا بعد موافقتك.',
+              'Maximum transfer: ${selectedInternetSpeedProfile.maximumTransferMiB.toStringAsFixed(0)} MiB total. No data is transferred until you confirm.',
+            ),
+            style: TextStyle(color: mutedTextColor, fontSize: 10, height: 1.4),
+          ),
+          const SizedBox(height: 10),
+          Row(children: [
+            Expanded(
+              child: ElevatedButton.icon(
+                onPressed: testingInternetSpeed ? null : runInternetSpeedTest,
+                icon: testingInternetSpeed
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.play_arrow),
+                label: Text(tr('ابدأ اختبار السرعة', 'Start speed test')),
+              ),
+            ),
+            if (testingInternetSpeed) ...[
+              const SizedBox(width: 8),
+              IconButton.filledTonal(
+                tooltip: tr('إيقاف الاختبار', 'Stop test'),
+                onPressed: cancelInternetSpeedTest,
+                icon: const Icon(Icons.stop),
+              ),
+            ],
+          ]),
+          if (testingInternetSpeed || internetSpeedStatus.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            LinearProgressIndicator(
+              value: testingInternetSpeed ? internetSpeedProgress : null,
+              minHeight: 6,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            const SizedBox(height: 7),
+            Text(
+              internetSpeedStatus,
+              style: TextStyle(color: accentColor, fontSize: 11, fontWeight: FontWeight.w700),
+            ),
+          ],
+          if (result != null) ...[
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                Chip(
+                  avatar: const Icon(Icons.download, size: 16),
+                  label: Text('${result.downloadMbps.toStringAsFixed(2)} Mbps'),
+                ),
+                Chip(
+                  avatar: const Icon(Icons.upload, size: 16),
+                  label: Text('${result.uploadMbps.toStringAsFixed(2)} Mbps'),
+                ),
+                Chip(
+                  avatar: const Icon(Icons.timer_outlined, size: 16),
+                  label: Text('${result.httpLatencyMs.toStringAsFixed(1)} ms HTTP'),
+                ),
+                Chip(
+                  avatar: const Icon(Icons.swap_vert, size: 16),
+                  label: Text('${result.httpJitterMs.toStringAsFixed(1)} ms variation'),
+                ),
+              ],
+            ),
+            Text(
+              tr(
+                'البيانات المنقولة: تنزيل ${_formatInternetSpeedData(result.downloadedBytes)} · رفع ${_formatInternetSpeedData(result.uploadedBytes)} · المدة ${(result.totalDuration.inMilliseconds / 1000).toStringAsFixed(1)} ثانية.',
+                'Transferred: ${_formatInternetSpeedData(result.downloadedBytes)} down · ${_formatInternetSpeedData(result.uploadedBytes)} up · duration ${(result.totalDuration.inMilliseconds / 1000).toStringAsFixed(1)} s.',
+              ),
+              style: TextStyle(color: mutedTextColor, fontSize: 10, height: 1.5),
+            ),
+          ],
+          const SizedBox(height: 8),
+          Text(
+            tr(
+              'ملاحظة: زمن HTTP ليس Ping من ICMP، والتذبذب هنا محسوب من عينات HTTP. قياس فقدان الحزم يحتاج اختباراً منفصلاً.',
+              'Note: HTTP response time is not ICMP ping. Variation is calculated from HTTP samples; packet loss requires a separate test.',
+            ),
+            style: TextStyle(color: mutedTextColor, fontSize: 10, height: 1.4),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> scanWifiNetworks() async {
@@ -2908,6 +3158,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
             ],
           ),
         ),
+        const SizedBox(height: 12),
+        buildInternetSpeedTestCard(),
         const SizedBox(height: 12),
         buildWifiAnalyzerCard(),
       ],
