@@ -244,19 +244,18 @@ class InternetSpeedTestService {
       ));
     }
 
-    // Stop after the final body flush. Waiting for the server response would
-    // mix server processing time into the upload-throughput measurement.
-    stopwatch.stop();
-    final uploadDuration = stopwatch.elapsed;
-
+    // Native HttpClient does not expose browser Resource Timing phases.
+    // Use the end-to-end body-send-to-response-headers interval instead of
+    // treating IOSink.flush as proof that bytes reached the remote server.
     final response = await request.close().timeout(_requestTimeout);
+    stopwatch.stop();
     await _ensureSuccess(response, 'Upload');
     await response.drain<void>().timeout(_idleTimeout);
 
-    if (uploadDuration.inMicroseconds <= 0) {
+    if (stopwatch.elapsedMicroseconds <= 0) {
       throw const HttpException('Upload duration was too short to measure');
     }
-    return _TransferMeasurement(sentBytes, uploadDuration);
+    return _TransferMeasurement(sentBytes, stopwatch.elapsed);
   }
 
   Future<InternetSpeedTestResult> run({
