@@ -1,6 +1,20 @@
 {
-  "latest_version": "1.0.30+33",
+  "latest_version": "1.0.31+34",
   "releases": [
+    {
+      "version": "1.0.31+34",
+      "date": "2026-11-28",
+      "notes_ar": [
+        "إضافة اختبار سرعة إنترنت فعلي لقياس التنزيل والرفع عبر خوادم Cloudflare.",
+        "إظهار زمن استجابة HTTP والتباين بين العينات، مع تقدم مباشر وإمكانية إيقاف الاختبار.",
+        "إضافة ثلاثة أحجام اختبار مع بيان الحد الأعلى لاستهلاك البيانات وموافقة المستخدم قبل النقل."
+      ],
+      "notes_en": [
+        "Add a real internet speed test for download and upload using Cloudflare edge servers.",
+        "Show HTTP response time and sample variation with live progress and cancellation.",
+        "Add three test sizes with a visible maximum data-transfer amount and explicit consent before traffic starts."
+      ]
+    },
     {
       "version": "1.0.30+33",
       "date": "2026-11-28",
