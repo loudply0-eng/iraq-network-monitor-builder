@@ -119,12 +119,9 @@ class MainActivity : FlutterActivity() {
             )
         }
 
-        val wifiInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            (capabilities.transportInfo as? WifiInfo)
-                ?: legacyWifiConnectionInfo(wifiManager)
-        } else {
-            legacyWifiConnectionInfo(wifiManager)
-        }
+        // Read WifiInfo through WifiManager so Android 12+ NetworkCapabilities
+        // location redaction does not silently hide SSID/RSSI when permission is granted.
+        val wifiInfo = legacyWifiConnectionInfo(wifiManager)
         val linkProperties = wifiNetwork?.let {
             connectivityManager.getLinkProperties(it)
         }
