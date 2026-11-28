@@ -140,6 +140,16 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private fun wifiChannelWidthMhz(scan: android.net.wifi.ScanResult): Int {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return 20
+        return when (scan.channelWidth) {
+            android.net.wifi.ScanResult.CHANNEL_WIDTH_40MHZ -> 40
+            android.net.wifi.ScanResult.CHANNEL_WIDTH_80MHZ -> 80
+            android.net.wifi.ScanResult.CHANNEL_WIDTH_160MHZ -> 160
+            else -> 20
+        }
+    }
+
     private fun networkTypeLabel(
         telephonyManager: TelephonyManager,
         subscriptionId: Int = SubscriptionManager.INVALID_SUBSCRIPTION_ID
@@ -362,6 +372,7 @@ class MainActivity : FlutterActivity() {
                                             "frequencyMhz" to scan.frequency,
                                             "channel" to wifiChannel(scan.frequency),
                                             "band" to wifiBand(scan.frequency),
+                                            "channelWidthMhz" to wifiChannelWidthMhz(scan),
                                             "levelDbm" to scan.level,
                                             "capabilities" to scan.capabilities.orEmpty()
                                         )
