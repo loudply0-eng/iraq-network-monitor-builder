@@ -116,7 +116,7 @@ void main() {
           networks: networks,
           band: WifiChannelAnalyzer.band6Ghz,
         ),
-        229,
+        69,
       );
     });
 
@@ -138,6 +138,29 @@ void main() {
         ),
         21,
       );
+    });
+
+    test('limits 6 GHz PSC suggestions to Iraq CMC indoor allocation', () {
+      expect(
+        WifiChannelAnalyzer.supportedChannelsForBand(
+          WifiChannelAnalyzer.band6Ghz,
+        ),
+        <int>[5, 21, 37, 53, 69, 85],
+      );
+    });
+
+    test('covers Iraqi 5 GHz WAS channel ranges and DFS/TPC flags', () {
+      final channels = WifiChannelAnalyzer.supportedChannelsForBand(
+        WifiChannelAnalyzer.band5Ghz,
+      );
+
+      expect(channels, containsAll(<int>[36, 52, 64, 100, 140, 149, 173]));
+      expect(channels, isNot(contains(144)));
+      expect(WifiChannelAnalyzer.requiresDfs(48), isFalse);
+      expect(WifiChannelAnalyzer.requiresDfs(52), isTrue);
+      expect(WifiChannelAnalyzer.requiresDfs(100), isTrue);
+      expect(WifiChannelAnalyzer.requiresTpc(100), isTrue);
+      expect(WifiChannelAnalyzer.requiresTpc(149), isFalse);
     });
 
     test('returns null when the requested band has no valid scan results', () {
