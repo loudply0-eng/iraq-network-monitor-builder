@@ -17,6 +17,7 @@ import 'package:permission_handler/permission_handler.dart';
 import 'services/network_alert_rules.dart';
 import 'services/network_diagnostics.dart';
 import 'services/wifi_channel_analyzer.dart';
+import 'services/connected_wifi_info.dart';
 import 'services/wifi_network_metadata.dart';
 import 'services/wifi_scan_freshness.dart';
 import 'services/udp_dns_diagnostics.dart';
@@ -607,6 +608,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   bool scanningWifi = false;
   String wifiScanStatus = '';
   List<Map<String, dynamic>> wifiNetworks = <Map<String, dynamic>>[];
+  ConnectedWifiInfo? connectedWifiInfo;
+  bool refreshingConnectedWifi = false;
+  String connectedWifiError = '';
   List<Map<String, dynamic>> neighborCells = <Map<String, dynamic>>[];
   String signalUpdatedAt = 'لم تُقرأ الإشارة بعد';
   int selectedTab = 0;
@@ -2763,6 +2767,33 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     );
   }
 
+  Future<void> refreshConnectedWifiInfo() async {
+    if (refreshingConnectedWifi) return;
+    setState(() {
+      refreshingConnectedWifi = true;
+      connectedWifiError = '';
+    });
+    try {
+      final raw = await platform.invokeMethod('getConnectedWifiInfo');
+      final info = ConnectedWifiInfo.fromPlatform(raw);
+      if (!mounted) return;
+      setState(() => connectedWifiInfo = info);
+    } on PlatformException catch (error) {
+      if (mounted) {
+        setState(() {
+          connectedWifiError = tr(
+            'تعذر قراءة معلومات اتصال Wi-Fi: ${error.message ?? error.code}',
+            'Could not read connected Wi-Fi details: ${error.message ?? error.code}',
+          );
+        });
+      }
+    } catch (error) {
+      if (mounted) setState(() => connectedWifiError = error.toString());
+    } finally {
+      if (mounted) setState(() => refreshingConnectedWifi = false);
+    }
+  }
+
   Future<void> scanWifiNetworks() async {
     if (scanningWifi) return;
     setState(() {
@@ -2854,6 +2885,134 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         band: WifiChannelAnalyzer.band6Ghz,
       );
 
+  Widget buildConnectedWifiSummary() {
+    final info = connectedWifiInfo;
+    final unavailable = tr('غير متاح من الجهاز', 'Not reported by device');
+    final standard = info == null
+        ? null
+        : WifiNetworkMetadata.standardLabel(
+            info.wifiStandardCode,
+            info.band ?? '',
+            english: isEnglish,
+          );
+    final hasTxRx = info?.txLinkSpeedMbps != null || info?.rxLinkSpeedMbps != null;
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: subPanelColor,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: accentColor.withValues(alpha: 0.18)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [
+            Icon(Icons.router_outlined, color: accentColor, size: 19),
+            const SizedBox(width: 7),
+            Expanded(
+              child: Text(
+                tr('اتصال Wi-Fi الحالي', 'Current Wi-Fi connection'),
+                style: TextStyle(color: primaryTextColor, fontWeight: FontWeight.w800),
+              ),
+            ),
+            IconButton(
+              tooltip: tr('تحديث معلومات الاتصال', 'Refresh connection details'),
+              visualDensity: VisualDensity.compact,
+              onPressed: refreshingConnectedWifi ? null : refreshConnectedWifiInfo,
+              icon: refreshingConnectedWifi
+                  ? const SizedBox(
+                      width: 17,
+                      height: 17,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.refresh),
+            ),
+          ]),
+          if (connectedWifiError.isNotEmpty)
+            Text(connectedWifiError, style: TextStyle(color: mutedTextColor, fontSize: 11))
+          else if (info == null)
+            Text(
+              tr('اضغط تحديث لقراءة بيانات الاتصال الفعلي.', 'Tap refresh to read the active Wi-Fi connection.'),
+              style: TextStyle(color: mutedTextColor, fontSize: 11),
+            )
+          else if (!info.connected)
+            Text(
+              tr('الهاتف غير متصل حالياً بشبكة Wi-Fi.', 'The phone is not currently connected to Wi-Fi.'),
+              style: TextStyle(color: mutedTextColor, fontSize: 11),
+            )
+          else ...[
+            Text(
+              info.ssid ?? tr('اسم الشبكة مخفي أو غير متاح', 'SSID hidden or unavailable'),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: primaryTextColor, fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 7),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                if (info.band != null)
+                  Chip(
+                    visualDensity: VisualDensity.compact,
+                    label: Text(info.band!),
+                  ),
+                if (info.channel != null)
+                  Chip(
+                    visualDensity: VisualDensity.compact,
+                    label: Text('CH ${info.channel}'),
+                  ),
+                if (info.frequencyMhz != null)
+                  Chip(
+                    visualDensity: VisualDensity.compact,
+                    label: Text('${info.frequencyMhz} MHz'),
+                  ),
+                if (info.rssiDbm != null)
+                  Chip(
+                    visualDensity: VisualDensity.compact,
+                    label: Text('RSSI ${info.rssiDbm} dBm'),
+                  ),
+                if (standard != null)
+                  Chip(
+                    visualDensity: VisualDensity.compact,
+                    label: Text(standard),
+                  ),
+              ],
+            ),
+            if (hasTxRx) ...[
+              const SizedBox(height: 5),
+              Text(
+                '${tr('معدل الربط اللاسلكي', 'Wi-Fi link rate')}: '
+                'TX ${info.txLinkSpeedMbps?.toString() ?? '—'} Mbps · '
+                'RX ${info.rxLinkSpeedMbps?.toString() ?? '—'} Mbps',
+                style: TextStyle(color: primaryTextColor, fontSize: 11),
+              ),
+            ] else if (info.linkSpeedMbps != null) ...[
+              const SizedBox(height: 5),
+              Text(
+                '${tr('معدل الربط', 'Link rate')}: ${info.linkSpeedMbps} Mbps',
+                style: TextStyle(color: primaryTextColor, fontSize: 11),
+              ),
+            ],
+            const SizedBox(height: 5),
+            Text(
+              '${tr('البوابة الافتراضية', 'Default gateway')}: ${info.gatewayAddress ?? unavailable}',
+              style: TextStyle(color: mutedTextColor, fontSize: 11),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              tr(
+                'معدل TX/RX هو سرعة الربط بين الهاتف والراوتر، وليس سرعة الإنترنت الفعلية. استخدم اختبار السرعة لقياس التنزيل والرفع.',
+                'TX/RX is the negotiated phone-to-router link rate, not actual internet throughput. Use the speed test for download/upload measurements.',
+              ),
+              style: TextStyle(color: mutedTextColor, fontSize: 10, height: 1.35),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   Widget buildWifiAnalyzerCard() {
     final suggested5GhzChannel = recommendedWifi5Channel;
     final suggested5GhzAnnotation = suggested5GhzChannel == null
@@ -2897,8 +3056,15 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
             style: TextStyle(color: mutedTextColor, fontSize: 10, height: 1.35),
           ),
           const SizedBox(height: 9),
+          buildConnectedWifiSummary(),
+          const SizedBox(height: 9),
           ElevatedButton.icon(
-            onPressed: scanningWifi ? null : scanWifiNetworks,
+            onPressed: scanningWifi
+                ? null
+                : () {
+                    refreshConnectedWifiInfo();
+                    scanWifiNetworks();
+                  },
             icon: scanningWifi
                 ? const SizedBox(width: 17, height: 17, child: CircularProgressIndicator(strokeWidth: 2))
                 : const Icon(Icons.radar),
