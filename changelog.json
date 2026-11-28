@@ -1,6 +1,20 @@
 {
-  "latest_version": "1.0.32+35",
+  "latest_version": "1.0.33+36",
   "releases": [
+    {
+      "version": "1.0.33+36",
+      "date": "2026-11-28",
+      "notes_ar": [
+        "تحسين دقة فحص UDP/DNS عبر التحقق من قسم السؤال في رد DNS قبل احتساب الاستجابة.",
+        "فصل أخطاء إنشاء وإرسال مقبس UDP عن الردود غير الواصلة حتى لا تُحسب أخطاء الجهاز المحلية كفقد DNS.",
+        "حساب نسبة فقد استجابات DNS من المحاولات ذات النتيجة الشبكية فقط، وعرض أخطاء النقل المحلية بشكل مستقل."
+      ],
+      "notes_en": [
+        "Validate the echoed DNS question before accepting a UDP/DNS response.",
+        "Separate local UDP socket and send failures from unanswered replies so device-side errors are not counted as DNS response loss.",
+        "Calculate DNS response loss only from attempts with a network outcome and display local transport errors separately."
+      ]
+    },
     {
       "version": "1.0.32+35",
       "date": "2026-11-28",
