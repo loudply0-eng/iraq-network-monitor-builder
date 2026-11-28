@@ -20,14 +20,21 @@ class UdpDnsProbeSample {
   const UdpDnsProbeSample({
     this.responseTime,
     this.responseCode,
+    this.transportError = false,
   });
 
   final Duration? responseTime;
   final int? responseCode;
 
+  /// Local socket/transport failures are not counted as unanswered DNS replies.
+  final bool transportError;
+
   bool get received => responseTime != null && responseCode != null;
 
   factory UdpDnsProbeSample.noResponse() => const UdpDnsProbeSample();
+
+  factory UdpDnsProbeSample.transportFailure() =>
+      const UdpDnsProbeSample(transportError: true);
 }
 
 class UdpDnsEndpointStats {
@@ -36,6 +43,7 @@ class UdpDnsEndpointStats {
     required this.responses,
     required this.unanswered,
     required this.dnsErrors,
+    required this.transportErrors,
     required this.minimumResponseMs,
     required this.maximumResponseMs,
     required this.averageResponseMs,
@@ -46,6 +54,11 @@ class UdpDnsEndpointStats {
   final int responses;
   final int unanswered;
   final int dnsErrors;
+  final int transportErrors;
+
+  /// Attempts with a network outcome: a valid response or a timeout.
+  int get networkAttempts => responses + unanswered;
+
   final double? minimumResponseMs;
   final double? maximumResponseMs;
   final double? averageResponseMs;
@@ -71,7 +84,9 @@ class UdpDnsDiagnosticsMath {
     final times = received
         .map((sample) => sample.responseTime!.inMicroseconds / 1000)
         .toList(growable: false);
-    final unanswered = all.length - received.length;
+    final transportErrors = all.where((sample) => sample.transportError).length;
+    final unanswered = all.length - received.length - transportErrors;
+    final networkAttempts = received.length + unanswered;
     final totalTime = times.fold<double>(0, (total, value) => total + value);
 
     return UdpDnsEndpointStats(
@@ -79,10 +94,12 @@ class UdpDnsDiagnosticsMath {
       responses: received.length,
       unanswered: unanswered,
       dnsErrors: received.where((sample) => sample.responseCode != 0).length,
+      transportErrors: transportErrors,
       minimumResponseMs: times.isEmpty ? null : times.reduce((a, b) => a < b ? a : b),
       maximumResponseMs: times.isEmpty ? null : times.reduce((a, b) => a > b ? a : b),
       averageResponseMs: times.isEmpty ? null : totalTime / times.length,
-      responseLossPercent: all.isEmpty ? null : unanswered * 100 / all.length,
+      responseLossPercent:
+          networkAttempts == 0 ? null : unanswered * 100 / networkAttempts,
     );
   }
 }
@@ -156,7 +173,11 @@ class UdpDnsDiagnostics {
 
   /// Returns the DNS response code only for a matching standard response.
   /// A non-zero response code is still a received UDP/DNS response, not loss.
-  static int? parseResponse(Uint8List packet, int expectedTransactionId) {
+  static int? parseResponse(
+    Uint8List packet,
+    int expectedTransactionId, {
+    String expectedDomain = queryDomain,
+  }) {
     if (packet.length < 12) return null;
     final data = ByteData.sublistView(packet);
     if (data.getUint16(0) != expectedTransactionId) return null;
@@ -164,7 +185,67 @@ class UdpDnsDiagnostics {
     final flags = data.getUint16(2);
     if ((flags & 0x8000) == 0) return null; // QR must identify a response.
     if ((flags & 0x7800) != 0) return null; // Only standard queries are tested.
+    if (!_matchesQuestion(packet, expectedDomain)) return null;
     return flags & 0x000f;
+  }
+
+  /// Validates the echoed A/IN question. DNS compression pointers are supported
+  /// with bounds and loop checks. Error responses with no question are retained
+  /// as DNS responses, rather than being misreported as packet loss.
+  static bool _matchesQuestion(Uint8List packet, String expectedDomain) {
+    final header = ByteData.sublistView(packet);
+    final questionCount = header.getUint16(4);
+    final responseCode = header.getUint16(2) & 0x000f;
+    if (questionCount == 0) return responseCode != 0;
+    if (questionCount != 1) return false;
+
+    final expectedLabels = expectedDomain.toLowerCase().split('.');
+    final actualLabels = <String>[];
+    final visitedPointers = <int>{};
+    var cursor = 12;
+    var questionEnd = -1;
+    var pointerHops = 0;
+
+    while (true) {
+      if (cursor >= packet.length) return false;
+      final length = packet[cursor];
+
+      if (length == 0) {
+        if (questionEnd < 0) questionEnd = cursor + 1;
+        break;
+      }
+
+      if ((length & 0xc0) == 0xc0) {
+        if (cursor + 1 >= packet.length) return false;
+        final pointer = ((length & 0x3f) << 8) | packet[cursor + 1];
+        if (pointer >= cursor ||
+            !visitedPointers.add(pointer) ||
+            ++pointerHops > 16) {
+          return false;
+        }
+        if (questionEnd < 0) questionEnd = cursor + 2;
+        cursor = pointer;
+        continue;
+      }
+
+      if ((length & 0xc0) != 0 || length > 63) return false;
+      cursor++;
+      if (cursor + length > packet.length) return false;
+      final labelBytes = packet.sublist(cursor, cursor + length);
+      if (labelBytes.any((value) => value > 0x7f)) return false;
+      actualLabels.add(String.fromCharCodes(labelBytes).toLowerCase());
+      cursor += length;
+    }
+
+    if (actualLabels.length != expectedLabels.length) return false;
+    for (var index = 0; index < expectedLabels.length; index++) {
+      if (actualLabels[index] != expectedLabels[index]) return false;
+    }
+
+    if (questionEnd < 0 || questionEnd + 4 > packet.length) return false;
+    final questionData = ByteData.sublistView(packet);
+    return questionData.getUint16(questionEnd) == 1 && // A
+        questionData.getUint16(questionEnd + 2) == 1; // IN
   }
 }
 
@@ -222,7 +303,7 @@ class UdpDnsDiagnosticsService {
       } catch (_) {
         _ensureNotCancelled();
         for (var attempt = 0; attempt < UdpDnsDiagnostics.attemptsPerEndpoint; attempt++) {
-          samples.add(UdpDnsProbeSample.noResponse());
+          samples.add(UdpDnsProbeSample.transportFailure());
           reportProgress();
         }
         return UdpDnsEndpointResult(
@@ -256,13 +337,20 @@ class UdpDnsDiagnosticsService {
         },
         onError: (Object error) {
           for (final waiter in pending.values) {
-            if (!waiter.isCompleted) waiter.complete(null);
+            if (!waiter.isCompleted) waiter.completeError(error);
           }
           pending.clear();
         },
         onDone: () {
           for (final waiter in pending.values) {
-            if (!waiter.isCompleted) waiter.complete(null);
+            if (waiter.isCompleted) continue;
+            if (_cancelled) {
+              waiter.complete(null);
+            } else {
+              waiter.completeError(
+                const SocketException('UDP socket closed unexpectedly'),
+              );
+            }
           }
           pending.clear();
         },
@@ -275,7 +363,7 @@ class UdpDnsDiagnosticsService {
           sample = await _probe(activeSocket, endpoint, pending);
         } catch (_) {
           _ensureNotCancelled();
-          sample = UdpDnsProbeSample.noResponse();
+          sample = UdpDnsProbeSample.transportFailure();
         }
         _ensureNotCancelled();
         samples.add(sample);
@@ -318,7 +406,9 @@ class UdpDnsDiagnosticsService {
 
     try {
       final sent = socket.send(query, InternetAddress(endpoint.host), 53);
-      if (sent != query.length) return UdpDnsProbeSample.noResponse();
+      if (sent != query.length) {
+        throw const SocketException('UDP DNS query was not fully sent');
+      }
 
       final responseCode = await Future.any<int?>(<Future<int?>>[
         waiter.future,
