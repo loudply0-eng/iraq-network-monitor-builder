@@ -173,7 +173,7 @@ class InternetSpeedTestService {
       onProgress(InternetSpeedTestProgress(
         stage: InternetSpeedTestStage.download,
         overallProgress:
-            0.15 + 0.45 * (receivedBytes / expectedBytes).clamp(0.0, 1.0),
+            (0.15 + 0.45 * (receivedBytes / expectedBytes).clamp(0.0, 1.0)).toDouble(),
         completedUnits: receivedBytes.clamp(0, expectedBytes).toInt(),
         totalUnits: expectedBytes,
         transferredBytes: receivedBytes,
@@ -221,7 +221,7 @@ class InternetSpeedTestService {
     while (sentBytes < expectedBytes) {
       _ensureNotCancelled();
       final remaining = expectedBytes - sentBytes;
-      final chunkLength = min(remaining, payload.length);
+      final chunkLength = min(remaining, payload.length).toInt();
       request.add(
         chunkLength == payload.length
             ? payload
@@ -232,7 +232,7 @@ class InternetSpeedTestService {
       onProgress(InternetSpeedTestProgress(
         stage: InternetSpeedTestStage.upload,
         overallProgress:
-            0.60 + 0.40 * (sentBytes / expectedBytes).clamp(0.0, 1.0),
+            (0.60 + 0.40 * (sentBytes / expectedBytes).clamp(0.0, 1.0)).toDouble(),
         completedUnits: sentBytes,
         totalUnits: expectedBytes,
         transferredBytes: sentBytes,
