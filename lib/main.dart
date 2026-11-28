@@ -19,6 +19,7 @@ import 'services/network_diagnostics.dart';
 import 'services/wifi_channel_analyzer.dart';
 import 'services/connected_wifi_info.dart';
 import 'services/wifi_network_metadata.dart';
+import 'services/wifi_security_advisor.dart';
 import 'services/wifi_scan_freshness.dart';
 import 'services/udp_dns_diagnostics.dart';
 import 'services/internet_speed_test.dart';
@@ -3122,6 +3123,17 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                 capabilities,
                 english: isEnglish,
               );
+              final securityAssessment =
+                  WifiSecurityAdvisor.evaluate(capabilities);
+              final securityColor = switch (securityAssessment.level) {
+                WifiSecurityLevel.strong => const Color(0xFF16A34A),
+                WifiSecurityLevel.protected ||
+                WifiSecurityLevel.transition ||
+                WifiSecurityLevel.enhancedOpen => const Color(0xFFF59E0B),
+                WifiSecurityLevel.legacyWeak ||
+                WifiSecurityLevel.open => const Color(0xFFDC2626),
+                WifiSecurityLevel.unknown => mutedTextColor,
+              };
               final signalColor = level == null
                   ? mutedTextColor
                   : level >= -60
@@ -3135,11 +3147,36 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                 leading: Icon(Icons.wifi, color: signalColor),
                 title: Text(ssid, maxLines: 1, overflow: TextOverflow.ellipsis,
                     style: TextStyle(color: primaryTextColor, fontWeight: FontWeight.w700)),
-                subtitle: Text(
-                  '$band · CH $channel · $frequency MHz · $channelWidth\n$standard · $security${capabilities.isEmpty ? '' : ' · $capabilities'}',
-                  maxLines: 3,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: mutedTextColor, fontSize: 10),
+                subtitle: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      '$band · CH $channel · $frequency MHz · $channelWidth · $standard · $security${capabilities.isEmpty ? '' : ' · $capabilities'}',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: mutedTextColor, fontSize: 10),
+                    ),
+                    const SizedBox(height: 3),
+                    Row(
+                      children: [
+                        Icon(Icons.shield_outlined, size: 12, color: securityColor),
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: Text(
+                            '${securityAssessment.label(english: isEnglish)} · ${securityAssessment.recommendation(english: isEnglish)}',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: securityColor,
+                              fontSize: 9,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
                 trailing: Text(level == null ? '—' : '$level dBm',
                     style: TextStyle(color: accentColor, fontSize: 11, fontWeight: FontWeight.bold)),
