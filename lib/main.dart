@@ -18,6 +18,7 @@ import 'services/network_alert_rules.dart';
 import 'services/network_diagnostics.dart';
 import 'services/wifi_channel_analyzer.dart';
 import 'services/wifi_network_metadata.dart';
+import 'services/wifi_scan_freshness.dart';
 import 'services/udp_dns_diagnostics.dart';
 import 'services/internet_speed_test.dart';
 import 'services/signal_history_analytics.dart';
@@ -2791,6 +2792,14 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       if (raw is! Map) throw Exception('Invalid Wi-Fi scan response');
       final enabled = raw['wifiEnabled'] == true;
       final requested = raw['scanRequested'] == true;
+      final completed = raw['scanCompleted'] == true;
+      final resultsUpdated = raw['scanResultsUpdated'] == true;
+      final scanOutcome = WifiScanFreshness.classify(
+        wifiEnabled: enabled,
+        scanRequested: requested,
+        scanCompleted: completed,
+        scanResultsUpdated: resultsUpdated,
+      );
       final rawNetworks = raw['networks'];
       final results = rawNetworks is List
           ? rawNetworks.whereType<Map>()
@@ -2803,13 +2812,13 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       if (!mounted) return;
       setState(() {
         wifiNetworks = results;
-        wifiScanStatus = !enabled
-            ? tr('فعّل Wi-Fi في إعدادات الهاتف أولاً.', 'Turn on Wi-Fi in Android settings first.')
-            : results.isEmpty
-                ? tr('لم تظهر شبكات؛ تأكد من تشغيل خدمة الموقع وWi-Fi ثم أعد المسح.', 'No networks returned; enable Location services and Wi-Fi, then scan again.')
-                : requested
-                    ? tr('تم قبول طلب المسح؛ قد تقيّد أندرويد التحديثات المتكررة.', 'Scan request accepted; Android may throttle repeated scans.')
-                    : tr('أندرويد أعاد آخر نتائج متاحة؛ قد تكون مخزّنة مؤقتاً.', 'Android returned the latest available results; they may be cached.');
+        final freshnessMessage = WifiScanFreshness.describe(
+          scanOutcome,
+          english: AppPreferences.english.value,
+        );
+        wifiScanStatus = results.isEmpty && enabled
+            ? '$freshnessMessage ${tr('لم يتم إرجاع شبكات؛ تحقق من صلاحية الموقع وتشغيل Wi-Fi.', 'No networks were returned; check Location permission and Wi-Fi state.')}'
+            : freshnessMessage;
       });
     } on PlatformException catch (error) {
       if (mounted) {
