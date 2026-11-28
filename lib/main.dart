@@ -2865,10 +2865,18 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
           const SizedBox(height: 6),
           Text(
             tr(
-              'يحلل نطاقات 2.4 و5 و6 GHz ويقدّر تداخل القنوات حسب عرضها وقوة الإشارة. التوصية تقريبية وتعتمد على نتائج المسح المتاحة.',
-              'Analyzes 2.4, 5 and 6 GHz bands and estimates channel overlap using bandwidth and signal strength. Recommendations are estimates based on available scan results.',
+              'يعرض نتائج مسح أندرويد ويقترح قنوات ضمن نطاقات العراق التنظيمية، مع تقدير التداخل حسب عرض القناة وقوة الإشارة.',
+              'Shows Android scan results and suggests channels within Iraq regulatory bands, estimating overlap from channel width and signal strength.',
             ),
             style: TextStyle(color: mutedTextColor, fontSize: 11, height: 1.4),
+          ),
+          const SizedBox(height: 7),
+          Text(
+            tr(
+              'تنظيم العراق (CMC 122/ق/2025): نطاق 6 GHz ‏5945–6425 MHz للاستخدام الداخلي فقط. نطاق 5470–5725 MHz يتطلب DFS وTPC؛ وقد تتطلب قنوات 5 GHz أخرى فحص DFS حسب المعيار والجهاز.',
+              'Iraq CMC regulation 122/q/2025: 6 GHz (5945–6425 MHz) is indoor-only. The 5470–5725 MHz range requires DFS and TPC; other 5 GHz channels may also require DFS depending on the standard and device.',
+            ),
+            style: TextStyle(color: mutedTextColor, fontSize: 10, height: 1.35),
           ),
           const SizedBox(height: 9),
           ElevatedButton.icon(
@@ -2897,8 +2905,10 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                 if (recommendedWifi5Channel != null)
                   Chip(
                     avatar: const Icon(Icons.wifi, size: 15),
-                    label: Text(tr('أفضل 5 GHz: قناة $recommendedWifi5Channel',
-                        'Suggested 5 GHz: channel $recommendedWifi5Channel')),
+                    label: Text(tr(
+                      'أفضل 5 GHz: قناة $recommendedWifi5Channel${WifiChannelAnalyzer.requiresTpc(recommendedWifi5Channel!) ? ' · DFS/TPC' : WifiChannelAnalyzer.requiresDfs(recommendedWifi5Channel) ? ' · DFS' : ''}',
+                      'Suggested 5 GHz: channel $recommendedWifi5Channel${WifiChannelAnalyzer.requiresTpc(recommendedWifi5Channel!) ? ' · DFS/TPC' : WifiChannelAnalyzer.requiresDfs(recommendedWifi5Channel) ? ' · DFS' : ''}',
+                    )),
                   ),
                 if (recommendedWifi6Channel != null)
                   Chip(
@@ -2914,6 +2924,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
               final band = network['band']?.toString() ?? '—';
               final channel = network['channel']?.toString() ?? '—';
               final frequency = network['frequencyMhz']?.toString() ?? '—';
+              final channelWidth = network['channelWidthLabel']?.toString() ??
+                  '${network['channelWidthMhz'] ?? 20} MHz';
               final level = (network['levelDbm'] as num?)?.toInt();
               final capabilities = network['capabilities']?.toString() ?? '';
               final signalColor = level == null
@@ -2930,7 +2942,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                 title: Text(ssid, maxLines: 1, overflow: TextOverflow.ellipsis,
                     style: TextStyle(color: primaryTextColor, fontWeight: FontWeight.w700)),
                 subtitle: Text(
-                  '$band · CH $channel · $frequency MHz${capabilities.isEmpty ? '' : ' · $capabilities'}',
+                  '$band · CH $channel · $frequency MHz · $channelWidth${capabilities.isEmpty ? '' : ' · $capabilities'}',
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(color: mutedTextColor, fontSize: 10),
