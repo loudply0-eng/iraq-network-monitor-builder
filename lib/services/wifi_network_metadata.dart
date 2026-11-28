@@ -33,9 +33,8 @@ class WifiNetworkMetadata {
     }
 
     final isWpa3 = value.contains('SAE') || value.contains('WPA3');
-    final isWpa2 = value.contains('WPA2') ||
-        value.contains('PSK') ||
-        value.contains('EAP-SHA256');
+    // PSK alone does not prove WPA2: legacy WPA-PSK also advertises PSK.
+    final isWpa2 = value.contains('WPA2');
     final isEnterprise = value.contains('EAP');
 
     if (isWpa3 && isWpa2) {
