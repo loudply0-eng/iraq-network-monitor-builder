@@ -38,8 +38,6 @@ This is the canonical hand-off document for future development sessions. The pub
 
 ### Previous production release — 1.0.37+40
 
-### Previous production release — 1.0.37+40
-
 - Public builder Actions run #242, run ID `46177732018`, source commit `87dac7d77fa7e4e2434962fc422eee50aa1ad92f`.
 - Completed successfully on 2026-11-28.
 - PR #41 added a connected-Wi-Fi snapshot using Android `ConnectivityManager` and `WifiInfo`, including available SSID, band, frequency, channel, RSSI, Wi-Fi standard, negotiated TX/RX link rates, and default gateway.
