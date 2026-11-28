@@ -23,11 +23,19 @@ val cmKeystorePath = System.getenv("CM_KEYSTORE_PATH")
 val cmKeystorePassword = System.getenv("CM_KEYSTORE_PASSWORD")
 val cmKeyAlias = System.getenv("CM_KEY_ALIAS")
 val cmKeyPassword = System.getenv("CM_KEY_PASSWORD")
+val monitorUpdatePublicKeyBase64 = System.getenv("MONITOR_UPDATE_PUBLIC_KEY_BASE64")?.trim().orEmpty()
+if (monitorUpdatePublicKeyBase64.isNotEmpty() && !Regex("^[A-Za-z0-9+/=]+$").matches(monitorUpdatePublicKeyBase64)) {
+    throw GradleException("MONITOR_UPDATE_PUBLIC_KEY_BASE64 contains invalid characters")
+}
 
 android {
     namespace = "com.example.abrj_iraq"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
+
+    buildFeatures {
+        buildConfig = true
+    }
 
     compileOptions {
         isCoreLibraryDesugaringEnabled = true
@@ -41,6 +49,7 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        buildConfigField("String", "MONITOR_UPDATE_PUBLIC_KEY_BASE64", "\"$monitorUpdatePublicKeyBase64\"")
     }
 
     signingConfigs {
@@ -81,4 +90,6 @@ flutter {
 
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+    implementation("androidx.work:work-runtime:2.11.2")
+    implementation("org.bouncycastle:bcprov-jdk18on:1.87")
 }
