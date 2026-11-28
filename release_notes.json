@@ -1,13 +1,13 @@
 {
-  "latest_version": "1.0.33+36",
+  "latest_version": "1.0.34+37",
   "notes_ar": [
-    "تحسين دقة فحص UDP/DNS عبر التحقق من قسم السؤال في رد DNS قبل احتساب الاستجابة.",
-    "فصل أخطاء إنشاء وإرسال مقبس UDP عن الردود غير الواصلة حتى لا تُحسب أخطاء الجهاز المحلية كفقد DNS.",
-    "حساب نسبة فقد استجابات DNS من المحاولات ذات النتيجة الشبكية فقط، وعرض أخطاء النقل المحلية بشكل مستقل."
+    "إصلاح تعطل محلل Wi-Fi عند ترتيب قنوات التوصية، مع اختبارات تمنع رجوع الخطأ.",
+    "توسيع توصيات القنوات لتشمل نطاق 6 GHz وقنوات PSC.",
+    "تحسين تقدير ازدحام القنوات باستخدام عرض القناة وقوة الإشارة من نتائج مسح أندرويد."
   ],
   "notes_en": [
-    "Validate the echoed DNS question before accepting a UDP/DNS response.",
-    "Separate local UDP socket and send failures from unanswered replies so device-side errors are not counted as DNS response loss.",
-    "Calculate DNS response loss only from attempts with a network outcome and display local transport errors separately."
+    "Fix a Wi-Fi analyzer crash caused by sorting immutable recommendation lists, with regression tests.",
+    "Extend channel recommendations to the 6 GHz band and its Preferred Scanning Channels.",
+    "Improve channel congestion estimates using channel bandwidth and signal strength from Android scan results."
   ]
 }
