@@ -2673,8 +2673,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
           const SizedBox(height: 8),
           Text(
             tr(
-              'ملاحظة: زمن HTTP ليس Ping من ICMP، والتذبذب هنا محسوب من عينات HTTP. قياس فقدان الحزم يحتاج اختباراً منفصلاً.',
-              'Note: HTTP response time is not ICMP ping. Variation is calculated from HTTP samples; packet loss requires a separate test.',
+              'ملاحظة: زمن HTTP ليس Ping من ICMP. تقدير الرفع يشمل انتظار ترويسة رد الخادم، لذلك قد يكون أقل من سرعة خط الرفع الصافية. التذبذب هنا محسوب من عينات HTTP، وفقدان الحزم يحتاج اختباراً منفصلاً.',
+              'Note: HTTP response time is not ICMP ping. Upload throughput includes waiting for the server response headers and may therefore be lower than the raw uplink rate. Variation is calculated from HTTP samples; packet loss requires a separate test.',
             ),
             style: TextStyle(color: mutedTextColor, fontSize: 10, height: 1.4),
           ),
