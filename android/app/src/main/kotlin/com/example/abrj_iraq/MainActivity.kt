@@ -72,7 +72,11 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun connectedWifiNetwork(connectivityManager: ConnectivityManager): Network? {
-        val activeNetwork = connectivityManager.activeNetwork
+        val activeNetwork = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            connectivityManager.activeNetwork
+        } else {
+            null
+        }
         if (
             activeNetwork != null &&
             connectivityManager.getNetworkCapabilities(activeNetwork)
