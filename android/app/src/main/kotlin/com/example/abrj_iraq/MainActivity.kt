@@ -505,6 +505,7 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(@NonNull flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        UpdateNotificationScheduler.schedule(applicationContext)
 
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
