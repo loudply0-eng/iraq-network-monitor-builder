@@ -140,6 +140,15 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private fun wifiStandardCode(scan: android.net.wifi.ScanResult): Int {
+        // ScanResult.getWifiStandard() is available from Android 11 (API 30).
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            scan.wifiStandard
+        } else {
+            0 // WIFI_STANDARD_UNKNOWN on older Android versions.
+        }
+    }
+
     private fun wifiChannelWidthMhz(scan: android.net.wifi.ScanResult): Int {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return 20
         return when (scan.channelWidth) {
@@ -408,6 +417,7 @@ class MainActivity : FlutterActivity() {
                                             "channelWidthMhz" to wifiChannelWidthMhz(scan),
                                             "centerFrequenciesMhz" to wifiChannelCentersMhz(scan),
                                             "channelWidthLabel" to wifiChannelWidthLabel(scan),
+                                            "wifiStandardCode" to wifiStandardCode(scan),
                                             "levelDbm" to scan.level,
                                             "capabilities" to scan.capabilities.orEmpty()
                                         )
