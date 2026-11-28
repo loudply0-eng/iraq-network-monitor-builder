@@ -138,9 +138,8 @@ class MainActivity : FlutterActivity() {
             ?.takeUnless { it.isNullOrBlank() || it == WifiManager.UNKNOWN_SSID || it == "<unknown ssid>" }
             ?.removeSurrounding("\"")
         val frequency = wifiInfo?.frequency?.takeIf { it > 0 }
-        val rssi = wifiInfo?.rssi?.takeIf {
-            it != WifiInfo.INVALID_RSSI && it in -126..0
-        }
+        // Keep only valid RSSI values; Android's -127 sentinel is outside this range.
+        val rssi = wifiInfo?.rssi?.takeIf { it in -126..0 }
         val linkSpeed = wifiInfo?.linkSpeed?.takeIf { it > 0 }
         val txLinkSpeed = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             wifiInfo?.txLinkSpeedMbps?.takeIf { it > 0 }
