@@ -2845,6 +2845,14 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       );
 
   Widget buildWifiAnalyzerCard() {
+    final suggested5GhzChannel = recommendedWifi5Channel;
+    final suggested5GhzAnnotation = suggested5GhzChannel == null
+        ? ''
+        : WifiChannelAnalyzer.requiresTpc(suggested5GhzChannel)
+            ? ' · DFS/TPC'
+            : WifiChannelAnalyzer.requiresDfs(suggested5GhzChannel)
+                ? ' · DFS'
+                : '';
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -2902,12 +2910,12 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                     label: Text(tr('أفضل 2.4 GHz: قناة $recommendedWifi24Channel',
                         'Suggested 2.4 GHz: channel $recommendedWifi24Channel')),
                   ),
-                if (recommendedWifi5Channel != null)
+                if (suggested5GhzChannel != null)
                   Chip(
                     avatar: const Icon(Icons.wifi, size: 15),
                     label: Text(tr(
-                      'أفضل 5 GHz: قناة $recommendedWifi5Channel${WifiChannelAnalyzer.requiresTpc(recommendedWifi5Channel!) ? ' · DFS/TPC' : WifiChannelAnalyzer.requiresDfs(recommendedWifi5Channel) ? ' · DFS' : ''}',
-                      'Suggested 5 GHz: channel $recommendedWifi5Channel${WifiChannelAnalyzer.requiresTpc(recommendedWifi5Channel!) ? ' · DFS/TPC' : WifiChannelAnalyzer.requiresDfs(recommendedWifi5Channel) ? ' · DFS' : ''}',
+                      'أفضل 5 GHz: قناة $suggested5GhzChannel$suggested5GhzAnnotation',
+                      'Suggested 5 GHz: channel $suggested5GhzChannel$suggested5GhzAnnotation',
                     )),
                   ),
                 if (recommendedWifi6Channel != null)
