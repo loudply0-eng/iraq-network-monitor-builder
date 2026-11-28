@@ -12,7 +12,7 @@
 ## الإصدارات الرسمية
 
 - رقم الحزمة: `com.example.abrj_iraq`.
-- ملف APK المباشر: [آخر إصدار رسمي](https://mahmoudaljuorany.store/iraq-network-monitor-1.0.35-38.apk).
+- ملف APK المباشر: [آخر إصدار رسمي](https://mahmoudaljuorany.store/iraq-network-monitor-1.0.37-40.apk).
 - قناة التحديث الخاصة بالتطبيق: [version.json](https://mahmoudaljuorany.store/updates/iraq-network-monitor/version.json).
 - سجل التغييرات المنشور: [سجل التغييرات على GitHub](https://github.com/loudply0-eng/iraq-network-monitor-builder/blob/main/changelog.json).
 
