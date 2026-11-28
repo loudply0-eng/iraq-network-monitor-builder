@@ -51,7 +51,7 @@ class InternetSpeedTestProgress {
 class InternetSpeedTestResult {
   const InternetSpeedTestResult({
     required this.httpLatencyMs,
-    required this.httpJitterMs,
+    required this.httpVariationMs,
     required this.downloadMbps,
     required this.uploadMbps,
     required this.downloadedBytes,
@@ -59,13 +59,13 @@ class InternetSpeedTestResult {
     required this.totalDuration,
   });
 
-  /// Median HTTP request-to-response time on a reused HTTPS connection.
-  /// This is not ICMP ping.
+  /// Median HTTP GET response time across five requests.
+  /// Later requests may reuse HTTPS; this is not ICMP ping.
   final double httpLatencyMs;
 
   /// Mean absolute difference between adjacent HTTP latency samples.
   /// This is not an ICMP/RFC jitter measurement.
-  final double httpJitterMs;
+  final double httpVariationMs;
 
   final double downloadMbps;
   final double uploadMbps;
@@ -307,7 +307,7 @@ class InternetSpeedTestService {
 
       return InternetSpeedTestResult(
         httpLatencyMs: InternetSpeedTestMath.median(latencySamples),
-        httpJitterMs: InternetSpeedTestMath.averageAbsoluteVariation(
+        httpVariationMs: InternetSpeedTestMath.averageAbsoluteVariation(
           latencySamples,
         ),
         downloadMbps: InternetSpeedTestMath.megabitsPerSecond(
