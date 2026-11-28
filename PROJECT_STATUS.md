@@ -8,8 +8,8 @@ This is the canonical hand-off document for future development sessions. The pub
 
 - Repository: `loudply0-eng/iraq-network-monitor-builder`
 - Default branch: `main`
-- Audited application source commit: `87dac7d77fa7e4e2434962fc422eee50aa1ad92f` (2026-11-28; merged source for `1.0.37+40`).
-- App version recorded in `pubspec.yaml`, `release_notes.json`, and `changelog.json`: `1.0.37+40`.
+- Audited application source commit: `17d15162ad0cfa91729dc13f4a9ffb839657ad52` (2026-11-28; merged source for `1.0.38+41`).
+- App version recorded in `pubspec.yaml`, `release_notes.json`, and `changelog.json`: `1.0.38+41`.
 - Android application ID: `com.example.abrj_iraq`.
 - Flutter SDK: `3.50.0`, pinned to official source commit `ab2912035e160d9cad6306df307576da6128ebdb`.
 - Java: 17.
@@ -17,7 +17,26 @@ This is the canonical hand-off document for future development sessions. The pub
 
 ## Confirmed release history
 
-### Current production release — 1.0.37+40
+### Current production release — 1.0.38+41
+
+- Public builder Actions run #251, run ID `46180850904`, source commit `17d15162ad0cfa91729dc13f4a9ffb839657ad52`.
+- Completed successfully on 2026-11-28.
+- PR #42 added a conservative Wi-Fi security advisor based on Android scan capabilities, with Arabic/English labels and practical guidance for WPA3, WPA2, WPA2/WPA3 transition, OWE, open networks, and legacy-weak WEP/WPA/TKIP. Unknown or missing capabilities remain unclassified; this is not a penetration test or a guarantee of router security.
+- PR CI run #249 (run ID `46180410476`) passed Flutter analysis, all widget/unit tests, the unsigned ARM64 debug APK build, identity checks, and debug-artifact upload before merge.
+- The trusted production run passed Flutter analysis and tests, release gating, original Android keystore and production-certificate validation, separate OTA signing-key validation, signed release APK build, APK signer identity verification, Ed25519 manifest signing, SFTP publication, public manifest/signature verification, and downloaded APK SHA-256 verification from both public paths.
+- APK filename: `iraq-network-monitor-1.0.38-41.apk`.
+- APK artifact: `iraq-network-monitor-release-251` (23,994,675 bytes; Actions artifact ID `15277543409`).
+- Published direct APK: `https://mahmoudaljuorany.store/iraq-network-monitor-1.0.38-41.apk`.
+- Published app-specific OTA APK: `https://mahmoudaljuorany.store/updates/iraq-network-monitor/iraq-network-monitor-1.0.38-41.apk`.
+- Legacy manifest: `https://mahmoudaljuorany.store/version.json`.
+- App-specific manifest: `https://mahmoudaljuorany.store/updates/iraq-network-monitor/version.json`.
+- App-specific Ed25519 signature: `https://mahmoudaljuorany.store/updates/iraq-network-monitor/version.json.sig`.
+- Published APK SHA-256: `b2a8d1f845cd794a32f58f0d8e7a3738c903dda4961c0a44c1bec17547b5267c`.
+- APK certificate SHA-256: `f29ff0e87eabbe89ce0664727652e870eddca3acbfbfe9fab18505e0340b62b8` (matches the established production certificate).
+- SFTP publication succeeded; the workflow downloaded both public APK copies and verified that their SHA-256 matches the signed build, compared the published legacy/app-specific manifests and signature bytes, and verified the Ed25519 signature. Optional public changelog endpoints still returned HTTP 404; the canonical changelog remains in this GitHub repository.
+- Treat run #251 as the current confirmed production release.
+
+### Previous production release — 1.0.37+40
 
 - Public builder Actions run #242, run ID `46177732018`, source commit `87dac7d77fa7e4e2434962fc422eee50aa1ad92f`.
 - Completed successfully on 2026-11-28.
@@ -36,7 +55,7 @@ This is the canonical hand-off document for future development sessions. The pub
 - Published APK SHA-256: `81c3193a427946a304de7e85d2c783b655fff23b81bb8d1f368a8f96a0b5dc34`.
 - APK certificate SHA-256: `f29ff0e87eabbe89ce0664727652e870eddca3acbfbfe9fab18505e0340b62b8` (matches the established production certificate).
 - SFTP publication succeeded and the workflow verified the published manifest/signature and APK downloads. Optional public changelog endpoints still returned HTTP 404; the canonical changelog remains in this GitHub repository.
-- Treat run #242 as the current confirmed production release.
+- Treat run #242 as superseded by production release 1.0.38+41; retain it as the previous confirmed production release.
 
 ### Previous production release — 1.0.36+39
 
@@ -252,7 +271,7 @@ The current audited application source includes:
 
 ### Cellular and Wi-Fi monitoring
 - Cellular signal and radio data: RSRP, RSRQ, RSSI, SINR, band/channel identifiers, cell identity, serving and neighboring cells, and SIM details where Android/device support exposes them.
-- Wi-Fi analyzer with nearby scan results, freshness/completion status, Iraq-aware channel suggestions, channel-width/centre-frequency overlap estimates, and Wi-Fi 4/5/6/6E/7 identification when Android API 30+ exposes the standard. It classifies WPA2/WPA3, transition, enterprise, OWE, WEP, legacy WPA and open networks from scan capabilities; missing values remain explicitly unavailable. Scan results are still subject to Android permissions, device support and scan throttling.
+- Wi-Fi analyzer with nearby scan results, freshness/completion status, Iraq-aware channel suggestions, channel-width/centre-frequency overlap estimates, and Wi-Fi 4/5/6/6E/7 identification when Android API 30+ exposes the standard. The color-coded Wi-Fi security advisor classifies WPA3 as strong, WPA2 as protected, transition mode and OWE separately, and open/WEP/legacy WPA/TKIP as weak, with Arabic/English guidance. Weak legacy capabilities take precedence over newer advertised modes; missing or unknown scan data remains unclassified. This is a scan-capability assessment, not a penetration test or security guarantee. Android permissions, OEM behavior, API level, and scan throttling affect available results.
 - Connected-Wi-Fi diagnostics using Android ConnectivityManager/WifiInfo: SSID where exposed, band, frequency, channel, RSSI, Wi-Fi standard, negotiated TX/RX radio link rates, and default gateway. A VPN active route is checked for its underlying Wi-Fi network; radio link rates are not presented as internet throughput.
 - Optional in-app alerts, while the app is open, for signal loss/degradation, cell changes, and 5G detection.
 - Configurable RSRP weak-signal alert threshold from `-120` to `-90 dBm`, with default `-110 dBm`, saved across app restarts.
@@ -302,11 +321,11 @@ Device-dependent cellular fields are not guaranteed on every Android build, mode
 
 1. Continue development, CI, signing, and production releases exclusively through this public repository.
 2. Preserve the Android application ID, established Android production certificate, and separate Ed25519 OTA signing key.
-3. Complete PR #42 (`feature/wifi-security-advisor-1.0.38-41): classify nearby access-point security as WPA3 strong, WPA2 protected, WPA2/WPA3 transition, OWE enhanced-open, fully open, or legacy weak (WEP/WPA/TKIP), with Arabic/English recommendations. Require passing Flutter analysis, all tests, and the ARM64 debug build before merge.
-4. Validate Wi-Fi security metadata on physical Android devices across OEM versions and API levels; scan-capability strings are vendor/API dependent and are not a penetration test.
+3. Validate the Wi-Fi security advisor on physical Android devices across OEMs and API levels, checking WPA3, WPA2, transition mode, OWE, open networks, WEP/WPA/TKIP precedence, and cases where scan capabilities are missing. The advisor reports advertised scan capabilities only; do not present it as a router penetration test or safety guarantee.
 5. Resolve why SFTP uploads of `changelog.json` are not exposed at either public changelog URL (both currently return HTTP 404), while keeping the GitHub changelog as the canonical fallback until public paths are verified.
 6. Continue device-level checks for 6 GHz channel visibility, scan throttling, VPN-underlying-network detection, and connected link-rate reporting. Do not equate the phone-to-router link rate with internet throughput.
-7. Update README and this status file after each confirmed production release, and verify APK identity, Ed25519 manifest signature, and both public APK hashes before calling a release complete.
+7. Review and merge the refreshed CODEOWNERS coverage PR #20 after its current-head CI check succeeds, without changing signing or deployment secrets.
+8. Update README and this status file after each confirmed production release, and verify APK identity, Ed25519 manifest signature, and both public APK hashes before calling a release complete.
 
 ## Resume instructions
 

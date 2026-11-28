@@ -12,7 +12,10 @@
 ## الإصدارات الرسمية
 
 - رقم الحزمة: `com.example.abrj_iraq`.
-- ملف APK المباشر: [آخر إصدار رسمي](https://mahmoudaljuorany.store/iraq-network-monitor-1.0.37-40.apk).
+- آخر إصدار رسمي: `1.0.38+41` (2026-11-28)، ويشمل مستشار أمان Wi-Fi بالعربية والإنجليزية.
+- ملف APK لقناة التحديث الخاصة بالتطبيق: [تنزيل APK](https://mahmoudaljuorany.store/updates/iraq-network-monitor/iraq-network-monitor-1.0.38-41.apk).
+- بصمة APK المنشور SHA-256: `b2a8d1f845cd794a32f58f0d8e7a3738c903dda4961c0a44c1bec17547b5267c`.
+- ملف APK المباشر: [آخر إصدار رسمي](https://mahmoudaljuorany.store/iraq-network-monitor-1.0.38-41.apk).
 - قناة التحديث الخاصة بالتطبيق: [version.json](https://mahmoudaljuorany.store/updates/iraq-network-monitor/version.json).
 - سجل التغييرات المنشور: [سجل التغييرات على GitHub](https://github.com/loudply0-eng/iraq-network-monitor-builder/blob/main/changelog.json).
 
