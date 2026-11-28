@@ -240,13 +240,13 @@ Device-dependent cellular fields are not guaranteed on every Android build, mode
 
 ## Next engineering priorities
 
-1. Continue all development, CI, signing, and production releases exclusively through this public repository while the private Actions quota is exhausted.
-2. Preserve the current feature set and production signing identities.
-3. Reconcile any proposed application-source changes against the current `main` before editing; do not import an older application snapshot over the active code.
-4. For the next real app release after `1.0.31+34`, update the app, tests, `pubspec.yaml`, Arabic/English release notes, and changelog together, then run the full trusted release pipeline.
-5. The next feature PR is #36 (`feature/wifi-standard-security-1.0.35-38`): show the Android-advertised Wi-Fi standard (Wi-Fi 4/5/6/6E/7) and classify WPA2/WPA3, transition, enterprise, OWE, WEP, legacy WPA, and open scan results. It must pass Flutter analysis, the full test suite, and an ARM64 debug build before merge.
-6. For the next release, update the app, tests, `pubspec.yaml`, Arabic/English release notes, and changelog together; preserve the production Android certificate and OTA signing key.
-7. Inspect the final Actions run and publicly downloaded APK/manifest checks before declaring a release complete.
+1. Continue development, CI, signing, and production releases exclusively through this public repository.
+2. Preserve the existing Android application ID, production signing certificate, and separate Ed25519 OTA signing key.
+3. Reconcile every proposed code change against the current `main`; do not import an older application snapshot.
+4. Complete PR #36 (`feature/wifi-standard-security-1.0.35-38)): Wi-Fi generation labels (Wi-Fi 4/5/6/6E/7), WiGig identification, and security classification for WPA2/WPA3, transition, enterprise, OWE, WEP, legacy WPA, and open networks. Require passing Flutter analysis, all tests, and an ARM64 debug APK build before merge.
+5. After each confirmed production release, update `README.md` and this status document with the exact source SHA, Actions run, signing identity, APK checksum, public APK links, and verification outcome.
+6. Continue the Wi-Fi tools audit after PR #36, prioritizing connected-network link metrics and durable scan history without presenting link speed as a measured internet-throughput result.
+7. Inspect the final Actions run and public APK/manifest checks before declaring any release complete.
 
 ## Resume instructions
 
