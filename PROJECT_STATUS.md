@@ -38,6 +38,27 @@ This is the canonical hand-off document for future development sessions. The pub
 
 ### Previous production release — 1.0.37+40
 
+### Previous production release — 1.0.37+40
+
+- Public builder Actions run #242, run ID `46177732018`, source commit `87dac7d77fa7e4e2434962fc422eee50aa1ad92f`.
+- Completed successfully on 2026-11-28.
+- PR #41 added a connected-Wi-Fi snapshot using Android `ConnectivityManager` and `WifiInfo`, including available SSID, band, frequency, channel, RSSI, Wi-Fi standard, negotiated TX/RX link rates, and default gateway.
+- The connection snapshot detects an underlying Wi-Fi network when a VPN is the active default route. Unavailable and Android sentinel values remain null; a connected state is preserved when optional radio metrics are unavailable.
+- TX/RX values are explicitly phone-to-router Wi-Fi link rates, not measured internet throughput.
+- PR CI run #241 (run ID `46177205110`) passed Flutter analysis, all tests, and the unsigned ARM64 debug APK build before merge.
+- The trusted production run passed Flutter analysis and tests, release gating, original Android keystore validation, separate OTA signing-key validation, signed release APK build, APK signer identity verification, Ed25519 manifest signing, SFTP publication, public manifest/signature verification, and downloaded APK SHA-256 verification from both public paths.
+- APK filename: `iraq-network-monitor-1.0.37-40.apk`.
+- APK artifact: `iraq-network-monitor-release-242` (23,994,876 bytes).
+- Published direct APK: `https://mahmoudaljuorany.store/iraq-network-monitor-1.0.37-40.apk`.
+- Published app-specific OTA APK: `https://mahmoudaljuorany.store/updates/iraq-network-monitor/iraq-network-monitor-1.0.37-40.apk`.
+- Legacy manifest: `https://mahmoudaljuorany.store/version.json`.
+- App-specific manifest: `https://mahmoudaljuorany.store/updates/iraq-network-monitor/version.json`.
+- App-specific Ed25519 signature: `https://mahmoudaljuorany.store/updates/iraq-network-monitor/version.json.sig`.
+- Published APK SHA-256: `81c3193a427946a304de7e85d2c783b655fff23b81bb8d1f368a8f96a0b5dc34`.
+- APK certificate SHA-256: `f29ff0e87eabbe89ce0664727652e870eddca3acbfbfe9fab18505e0340b62b8` (matches the established production certificate).
+- SFTP publication succeeded and the workflow verified the published manifest/signature and APK downloads. Optional public changelog endpoints still returned HTTP 404; the canonical changelog remains in this GitHub repository.
+- Treat run #242 as superseded by production release 1.0.38+41; retain it as the previous confirmed production release.
+
 ### Previous production release — 1.0.36+39
 
 - Public builder Actions run #231, run ID `46173791758`, source commit `0538624aa10f00b0da1233045012aa5b17f04be7`.
