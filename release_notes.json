@@ -1,13 +1,13 @@
 {
-  "latest_version": "1.0.36+39",
+  "latest_version": "1.0.37+40",
   "notes_ar": [
-    "تحويل فحص Wi-Fi إلى انتظار إشعار اكتمال المسح من أندرويد بدلاً من الانتظار الثابت ثم قراءة النتائج.",
-    "تمييز النتائج التي حدثت فعلاً عن النتائج غير المتغيرة أو المخزنة، وإظهار مهلة انتظار عند عدم اكتمال المسح.",
-    "تنظيف مستقبل إشعارات المسح ومؤقت الانتظار عند اكتمال العملية أو تعذرها أو إغلاق الشاشة لمنع تسرب الموارد."
+    "إضافة لوحة معلومات اتصال Wi-Fi الحالي تعرض اسم الشبكة والنطاق والتردد والقناة وقوة الإشارة RSSI عند توفرها.",
+    "إظهار معدلات الربط اللاسلكي TX/RX والبوابة الافتراضية من بيانات اتصال أندرويد دون تخمين القيم غير المتاحة.",
+    "توضيح أن معدلات الربط بين الهاتف والراوتر ليست قياساً لسرعة الإنترنت، مع اختبارات لمعالجة القيم المخفية وغير الصالحة."
   ],
   "notes_en": [
-    "Wait for Android's Wi-Fi scan-completion broadcast instead of using a fixed delay before reading results.",
-    "Distinguish genuinely updated scan results from unchanged/cached results and report scan timeouts explicitly.",
-    "Unregister the scan receiver and cancel its timeout on completion, failure, or Activity destruction to prevent resource leaks."
+    "Add a current Wi-Fi connection panel with SSID, band, frequency, channel and RSSI where Android exposes them.",
+    "Show negotiated TX/RX Wi-Fi link rates and the default gateway without guessing unavailable values.",
+    "Clarify that phone-to-router link rates are not internet speed measurements, with tests for hidden and invalid platform values."
   ]
 }
