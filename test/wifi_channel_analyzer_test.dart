@@ -57,6 +57,69 @@ void main() {
       expect(wideRecommendation, 149);
     });
 
+    test('uses the wide-channel centre instead of the primary 20 MHz frequency', () {
+      final networks = <Map<String, dynamic>>[
+        <String, dynamic>{
+          'band': WifiChannelAnalyzer.band5Ghz,
+          'channel': 36,
+          'frequencyMhz': 5180,
+          'centerFrequencyMhz': 5210,
+          'channelWidthMhz': 80,
+          'levelDbm': -50,
+        },
+      ];
+
+      expect(
+        WifiChannelAnalyzer.recommendChannel(
+          networks: networks,
+          band: WifiChannelAnalyzer.band5Ghz,
+        ),
+        149,
+      );
+    });
+
+    test('models 80+80 MHz as two independent 80 MHz channel segments', () {
+      final networks = <Map<String, dynamic>>[
+        <String, dynamic>{
+          'band': WifiChannelAnalyzer.band5Ghz,
+          'channel': 36,
+          'frequencyMhz': 5180,
+          'centerFrequenciesMhz': <int>[5200, 5745],
+          'channelWidthMhz': 80,
+          'levelDbm': -50,
+        },
+      ];
+
+      expect(
+        WifiChannelAnalyzer.recommendChannel(
+          networks: networks,
+          band: WifiChannelAnalyzer.band5Ghz,
+        ),
+        36,
+      );
+    });
+
+    test('accounts for 320 MHz Wi-Fi 7 channels in 6 GHz', () {
+      final networks = <Map<String, dynamic>>[
+        <String, dynamic>{
+          'band': WifiChannelAnalyzer.band6Ghz,
+          'channel': 5,
+          'frequencyMhz': 5975,
+          'centerFrequencyMhz': 6105,
+          'channelWidthMhz': 320,
+          'levelDbm': -50,
+        },
+      ];
+
+      expect(
+        WifiChannelAnalyzer.recommendChannel(
+          networks: networks,
+          band: WifiChannelAnalyzer.band6Ghz,
+        ),
+        229,
+      );
+    });
+
     test('provides a 6 GHz PSC recommendation when 6 GHz networks are visible', () {
       final networks = <Map<String, dynamic>>[
         <String, dynamic>{
