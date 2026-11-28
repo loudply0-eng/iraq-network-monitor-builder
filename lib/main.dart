@@ -2873,8 +2873,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
           const SizedBox(height: 7),
           Text(
             tr(
-              'تنظيم العراق (CMC 122/ق/2025): نطاق 6 GHz ‏5945–6425 MHz للاستخدام الداخلي فقط. نطاق 5470–5725 MHz يتطلب DFS وTPC؛ وقد تتطلب قنوات 5 GHz أخرى فحص DFS حسب المعيار والجهاز.',
-              'Iraq CMC regulation 122/q/2025: 6 GHz (5945–6425 MHz) is indoor-only. The 5470–5725 MHz range requires DFS and TPC; other 5 GHz channels may also require DFS depending on the standard and device.',
+              'تنظيم العراق (CMC 122/ق/2025): نطاقات 5150–5350 و5470–5725 MHz للاستخدام الداخلي؛ نطاق 5470–5725 يتطلب DFS وTPC؛ و5725–5875 داخلي وخارجي. نطاق 6 GHz ‏5945–6425 MHz للاستخدام الداخلي فقط. تحقق من إعدادات البلد والراوتر.',
+              'Iraq CMC regulation 122/q/2025: 5150–5350 and 5470–5725 MHz are indoor ranges; 5470–5725 requires DFS and TPC; 5725–5875 is indoor/outdoor. 6 GHz (5945–6425 MHz) is indoor-only. Check the router's country and regulatory settings.',
             ),
             style: TextStyle(color: mutedTextColor, fontSize: 10, height: 1.35),
           ),
