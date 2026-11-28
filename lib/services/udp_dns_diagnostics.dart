@@ -212,7 +212,7 @@ class UdpDnsDiagnosticsService {
     void Function() reportProgress,
   ) async {
     final samples = <UdpDnsProbeSample>[];
-    final pending = <int, Completer<int?>>[];
+    final pending = <int, Completer<int?>>{};
     RawDatagramSocket? socket;
     StreamSubscription<RawSocketEvent>? subscription;
 
