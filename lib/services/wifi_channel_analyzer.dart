@@ -43,15 +43,19 @@ class WifiChannelAnalyzer {
 
       var score = 0.0;
       for (final observation in observations) {
-        final distanceMhz = (observation.frequencyMhz - candidateFrequency).abs();
-        final overlapMhz =
-            ((20 + observation.channelWidthMhz) / 2) - distanceMhz;
-        if (overlapMhz <= 0) continue;
-
-        final overlapRatio = (overlapMhz / 20).clamp(0.0, 1.0).toDouble();
         final signalWeight =
             (1 + (observation.signalDbm + 100).clamp(0, 60) / 20).toDouble();
-        score += overlapRatio * signalWeight;
+        for (final centerFrequency in observation.centerFrequenciesMhz) {
+          final distanceMhz =
+              (centerFrequency - candidateFrequency).abs();
+          final overlapMhz =
+              ((20 + observation.channelWidthMhz) / 2) - distanceMhz;
+          if (overlapMhz <= 0) continue;
+
+          final overlapRatio =
+              (overlapMhz / 20).clamp(0.0, 1.0).toDouble();
+          score += overlapRatio * signalWeight;
+        }
       }
 
       if (score < bestScore ||
@@ -79,28 +83,43 @@ class WifiChannelAnalyzer {
 
   static _WifiObservation? _readObservation(Map<String, dynamic> network) {
     final band = network['band']?.toString();
-    if (band != band24Ghz && band != band5Ghz && band != band6Ghz) {
+    if (band == null || (band != band24Ghz &&
+        band != band5Ghz && band != band6Ghz)) {
       return null;
     }
 
     final rawFrequency = network['frequencyMhz'];
     final rawChannel = network['channel'];
-    final frequency = rawFrequency is num
+    final primaryFrequency = rawFrequency is num
         ? rawFrequency.toInt()
         : rawChannel is num
             ? _frequencyFor(band, rawChannel.toInt())
             : null;
-    if (frequency == null || frequency <= 0) return null;
+    if (primaryFrequency == null || primaryFrequency <= 0) return null;
+
+    // Android's frequency is the primary 20 MHz centre. For wider channels,
+    // centerFreq0/centerFreq1 identify the actual occupied channel segments.
+    final rawCenters = network['centerFrequenciesMhz'];
+    final centers = rawCenters is List
+        ? rawCenters.whereType<num>().map((value) => value.toInt())
+            .where((value) => value > 0).toList(growable: false)
+        : const <int>[];
+    final rawSingleCenter = network['centerFrequencyMhz'];
+    final centerFrequencies = centers.isNotEmpty
+        ? centers
+        : rawSingleCenter is num && rawSingleCenter.toInt() > 0
+            ? <int>[rawSingleCenter.toInt()]
+            : <int>[primaryFrequency];
 
     final rawWidth = network['channelWidthMhz'];
     final width = rawWidth is num ? rawWidth.toInt() : 20;
     final normalizedWidth =
-        const <int>{20, 40, 80, 160}.contains(width) ? width : 20;
+        const <int>{20, 40, 80, 160, 320}.contains(width) ? width : 20;
 
     final rawSignal = network['levelDbm'];
     final signal = rawSignal is num ? rawSignal.toInt() : -80;
     return _WifiObservation(
-      frequencyMhz: frequency,
+      centerFrequenciesMhz: centerFrequencies,
       channelWidthMhz: normalizedWidth,
       signalDbm: signal.clamp(-100, -40).toInt(),
     );
@@ -109,12 +128,12 @@ class WifiChannelAnalyzer {
 
 class _WifiObservation {
   const _WifiObservation({
-    required this.frequencyMhz,
+    required this.centerFrequenciesMhz,
     required this.channelWidthMhz,
     required this.signalDbm,
   });
 
-  final int frequencyMhz;
+  final List<int> centerFrequenciesMhz;
   final int channelWidthMhz;
   final int signalDbm;
 }
