@@ -275,9 +275,10 @@ jobs:
             echo "No application build inputs changed; Flutter analysis and tests have passed, so skipping the Gradle APK build."
           fi
 
-      - name: Build unsigned debug APK for pull requests
+      - name: Build unsigned ARM64 debug APK for pull requests
         if: github.event_name == 'pull_request' && steps.app_build_scope.outputs.required == 'true'
-        run: flutter build apk --debug --verbose
+        # CI smoke build only; trusted production releases retain the full ABI set.
+        run: flutter build apk --debug --target-platform=android-arm64 --verbose
 
       - name: Verify APK identity
         if: steps.release_gate.outputs.should_release == 'true'

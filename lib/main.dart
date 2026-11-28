@@ -3292,7 +3292,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                   final stats = result.stats;
                   final average = stats.averageResponseMs;
                   final loss = stats.responseLossPercent;
-                  final healthy = stats.unanswered == 0 && stats.dnsErrors == 0;
+                  final healthy = stats.unanswered == 0 &&
+                      stats.dnsErrors == 0 &&
+                      stats.transportErrors == 0;
                   return Container(
                     width: double.infinity,
                     margin: const EdgeInsets.only(bottom: 8),
@@ -3314,7 +3316,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                               ),
                             ),
                             Text(
-                              '${stats.responses}/${stats.attempts}',
+                              '${stats.responses}/${stats.networkAttempts}',
                               style: TextStyle(
                                 color: healthy ? const Color(0xFF16A36A) : accentColor,
                                 fontWeight: FontWeight.w800,
@@ -3332,7 +3334,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                           runSpacing: 6,
                           children: [
                             Chip(
-                              label: Text('${tr('ردود غير واصلة', 'No reply')}: ${stats.unanswered}/${stats.attempts}'),
+                              label: Text('${tr('ردود غير واصلة', 'No reply')}: ${stats.unanswered}/${stats.networkAttempts}'),
                               visualDensity: VisualDensity.compact,
                             ),
                             Chip(
@@ -3346,6 +3348,11 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                             if (stats.dnsErrors > 0)
                               Chip(
                                 label: Text('${tr('أخطاء DNS', 'DNS errors')}: ${stats.dnsErrors}'),
+                                visualDensity: VisualDensity.compact,
+                              ),
+                            if (stats.transportErrors > 0)
+                              Chip(
+                                label: Text('${tr('أخطاء النقل المحلية', 'Local transport errors')}: ${stats.transportErrors}'),
                                 visualDensity: VisualDensity.compact,
                               ),
                           ],

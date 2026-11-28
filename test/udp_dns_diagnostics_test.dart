@@ -43,14 +43,47 @@ void main() {
       expect(UdpDnsDiagnostics.parseResponse(response, 0x1234), 2);
     });
 
-    test('rejects mismatched IDs, query packets and short responses', () {
+    test('rejects mismatched IDs, questions, query packets and short responses', () {
       final response = UdpDnsDiagnostics.buildQuery(0x1234);
-      expect(UdpDnsDiagnostics.parseResponse(response, 0x1234), isNull);
+      final header = ByteData.sublistView(response);
+      header.setUint16(2, 0x8180);
+
       expect(UdpDnsDiagnostics.parseResponse(response, 0x4321), isNull);
+
+      final wrongQuestion = Uint8List.fromList(response);
+      wrongQuestion[13] = 'x'.codeUnitAt(0);
+      expect(
+        UdpDnsDiagnostics.parseResponse(wrongQuestion, 0x1234),
+        isNull,
+      );
+
+      final extraQuestions = Uint8List.fromList(response);
+      ByteData.sublistView(extraQuestions).setUint16(4, 2);
+      expect(
+        UdpDnsDiagnostics.parseResponse(extraQuestions, 0x1234),
+        isNull,
+      );
+
+      final questionlessSuccess = Uint8List.fromList(response);
+      ByteData.sublistView(questionlessSuccess).setUint16(4, 0);
+      expect(
+        UdpDnsDiagnostics.parseResponse(questionlessSuccess, 0x1234),
+        isNull,
+      );
+
       expect(
         UdpDnsDiagnostics.parseResponse(Uint8List(11), 0x1234),
         isNull,
       );
+    });
+
+    test('keeps a questionless DNS error as a received DNS response', () {
+      final response = UdpDnsDiagnostics.buildQuery(0x1234);
+      final header = ByteData.sublistView(response);
+      header.setUint16(2, 0x8182);
+      header.setUint16(4, 0);
+
+      expect(UdpDnsDiagnostics.parseResponse(response, 0x1234), 2);
     });
   });
 
@@ -76,6 +109,8 @@ void main() {
       expect(result.responses, 3);
       expect(result.unanswered, 1);
       expect(result.dnsErrors, 1);
+      expect(result.transportErrors, 0);
+      expect(result.networkAttempts, 4);
       expect(result.responseLossPercent, 25);
       expect(result.minimumResponseMs, 10);
       expect(result.maximumResponseMs, 30);
@@ -99,11 +134,47 @@ void main() {
       expect(result.averageResponseMs, isNull);
     });
 
+    test('excludes local transport failures from DNS response-loss math', () {
+      final result = UdpDnsDiagnosticsMath.summarize(<UdpDnsProbeSample>[
+        UdpDnsProbeSample(
+          responseTime: const Duration(milliseconds: 20),
+          responseCode: 0,
+        ),
+        UdpDnsProbeSample.noResponse(),
+        UdpDnsProbeSample.transportFailure(),
+        UdpDnsProbeSample.transportFailure(),
+      ]);
+
+      expect(result.attempts, 4);
+      expect(result.responses, 1);
+      expect(result.unanswered, 1);
+      expect(result.transportErrors, 2);
+      expect(result.networkAttempts, 2);
+      expect(result.responseLossPercent, 50);
+    });
+
+    test('does not report packet loss when every attempt failed locally', () {
+      final result = UdpDnsDiagnosticsMath.summarize(
+        List<UdpDnsProbeSample>.filled(
+          3,
+          UdpDnsProbeSample.transportFailure(),
+        ),
+      );
+
+      expect(result.attempts, 3);
+      expect(result.responses, 0);
+      expect(result.unanswered, 0);
+      expect(result.transportErrors, 3);
+      expect(result.networkAttempts, 0);
+      expect(result.responseLossPercent, isNull);
+    });
+
     test('does not invent a loss percentage when there were no attempts', () {
       final result = UdpDnsDiagnosticsMath.summarize(<UdpDnsProbeSample>[]);
 
       expect(result.responseLossPercent, isNull);
       expect(result.averageResponseMs, isNull);
+      expect(result.transportErrors, 0);
     });
   });
 
