@@ -96,7 +96,7 @@ void main() {
           networks: networks,
           band: WifiChannelAnalyzer.band5Ghz,
         ),
-        36,
+        52,
       );
     });
 
