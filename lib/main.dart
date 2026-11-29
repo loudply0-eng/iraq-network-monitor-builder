@@ -2011,10 +2011,6 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
 
   Future<void> _changeCellDatabaseApiKey() async {
     try {
-      await platform.invokeMethod<bool>(
-        'setCellDatabaseApiKey',
-        {'apiKey': ''},
-      );
       final replacement = await _ensureCellDatabaseApiKey(replaceExisting: true);
       if (mounted && replacement != null && replacement.isNotEmpty) {
         setState(() {
