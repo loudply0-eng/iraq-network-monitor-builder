@@ -1916,10 +1916,10 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   }
 
 
-  Future<String?> _ensureCellDatabaseApiKey() async {
+  Future<String?> _ensureCellDatabaseApiKey({bool replaceExisting = false}) async {
     try {
       final existing = await platform.invokeMethod<String>('getCellDatabaseApiKey');
-      if (existing != null && existing.trim().isNotEmpty) return existing.trim();
+      if (!replaceExisting && existing != null && existing.trim().isNotEmpty) return existing.trim();
     } on PlatformException {
       // Continue to the setup dialog and explain the storage limitation if saving fails.
     }
@@ -2005,6 +2005,28 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       return await platform.invokeMethod<String>('getCellDatabaseApiKey');
     } finally {
       controller.dispose();
+    }
+  }
+
+
+  Future<void> _changeCellDatabaseApiKey() async {
+    try {
+      await platform.invokeMethod<bool>(
+        'setCellDatabaseApiKey',
+        {'apiKey': ''},
+      );
+      final replacement = await _ensureCellDatabaseApiKey(replaceExisting: true);
+      if (mounted && replacement != null && replacement.isNotEmpty) {
+        setState(() {
+          towerLookupStatus = tr('تم حفظ مفتاح OpenCelliD الجديد بشكل مشفر.', 'The new OpenCelliD key was saved securely.');
+        });
+      }
+    } on PlatformException {
+      if (mounted) {
+        setState(() {
+          towerLookupStatus = tr('تعذر تغيير مفتاح قاعدة الأبراج.', 'Could not change the cell database key.');
+        });
+      }
     }
   }
 
@@ -2096,13 +2118,13 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         (userPosition.latitude + towerPosition.latitude) / 2,
         (userPosition.longitude + towerPosition.longitude) / 2,
       );
-      final zoom = distance < 700
+      final double zoom = distance < 700
           ? 14.5
           : distance < 2500
-              ? 13
+              ? 13.0
               : distance < 8000
-                  ? 11
-                  : 9;
+                  ? 11.0
+                  : 9.0;
       mapController.move(midpoint, zoom);
     } catch (error) {
       if (mounted) {
@@ -4289,6 +4311,11 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                         icon: const Icon(Icons.lock_outline, size: 18),
                         label: Text(tr('قفل النطاقات', 'Band lock')),
                       ),
+                      TextButton.icon(
+                        onPressed: _changeCellDatabaseApiKey,
+                        icon: const Icon(Icons.key, size: 17),
+                        label: Text(tr('تغيير مفتاح البرج', 'Change tower key')),
+                      ),
                     ],
                   ),
                   if (connectedTowerPosition != null && connectedTowerDistanceMeters != null)
@@ -4302,8 +4329,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                       ),
                       child: Text(
                         tr(
-                          'الخلية: ' + (latestCellSnapshot?['cellId']?.toString() ?? '—') + ' · النطاق: ' + (latestBand ?? '—') + '\nالمسافة التقريبية: ' + _formatTowerDistance(connectedTowerDistanceMeters!) + ' · عينات القاعدة: ' + (connectedTowerSamples?.toString() ?? '—'),
-                          'Cell: ' + (latestCellSnapshot?['cellId']?.toString() ?? '—') + ' · Band: ' + (latestBand ?? '—') + '\nEstimated distance: ' + _formatTowerDistance(connectedTowerDistanceMeters!) + ' · Database samples: ' + (connectedTowerSamples?.toString() ?? '—'),
+                          'الخلية: ' + (latestCellSnapshot?['cellId']?.toString() ?? '—') + ' · النطاق: ' + (latestBand ?? '—') + '\nالمسافة التقريبية: ' + _formatTowerDistance(connectedTowerDistanceMeters!) + ' · مدى مسجل: ' + (connectedTowerRangeMeters?.toString() ?? '—') + ' م · عينات القاعدة: ' + (connectedTowerSamples?.toString() ?? '—'),
+                          'Cell: ' + (latestCellSnapshot?['cellId']?.toString() ?? '—') + ' · Band: ' + (latestBand ?? '—') + '\nEstimated distance: ' + _formatTowerDistance(connectedTowerDistanceMeters!) + ' · Database range: ' + (connectedTowerRangeMeters?.toString() ?? '—') + ' m · Samples: ' + (connectedTowerSamples?.toString() ?? '—'),
                         ),
                         style: TextStyle(color: primaryTextColor, fontSize: 11, height: 1.4),
                       ),
