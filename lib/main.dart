@@ -2109,8 +2109,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         connectedTowerRangeMeters = tower.rangeMeters;
         connectedTowerSamples = tower.samples;
         towerLookupStatus = tr(
-          'تم تحديد موقع الخلية من قاعدة OpenCelliD. الإحداثيات تقديرية وليست قياساً ميدانياً لموضع السارية.',
-          'Cell position found in OpenCelliD. Coordinates are estimates, not a surveyed mast location.',
+          'تم تحديد موقع الخلية من قاعدة OpenCelliD. الإحداثيات تقديرية؛ والدائرة تمثل هامش تقدير الموقع وليست مدى تغطية الشبكة.',
+          'Cell position found in OpenCelliD. Coordinates are estimates, and the circle shows location uncertainty, not radio coverage.',
         );
       });
 
@@ -4184,7 +4184,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                 if (mapStyleIndex == 2)
                   TextSourceAttribution('© OpenTopoMap (CC-BY-SA)'),
                 if (connectedTowerPosition != null)
-                  TextSourceAttribution('Cell data © OpenCelliD (CC BY-SA 4.0)'),
+                  TextSourceAttribution('Cell data © OpenCelliD (opencellid.org) · CC BY-SA 4.0'),
               ],
             ),
             if (showHeatmap)
@@ -4342,8 +4342,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                       ),
                       child: Text(
                         tr(
-                          'الخلية: ' + (latestCellSnapshot?['cellId']?.toString() ?? '—') + ' · النطاق: ' + (latestBand ?? '—') + '\nالمسافة التقريبية: ' + _formatTowerDistance(connectedTowerDistanceMeters!) + ' · مدى مسجل: ' + (connectedTowerRangeMeters?.toString() ?? '—') + ' م · عينات القاعدة: ' + (connectedTowerSamples?.toString() ?? '—'),
-                          'Cell: ' + (latestCellSnapshot?['cellId']?.toString() ?? '—') + ' · Band: ' + (latestBand ?? '—') + '\nEstimated distance: ' + _formatTowerDistance(connectedTowerDistanceMeters!) + ' · Database range: ' + (connectedTowerRangeMeters?.toString() ?? '—') + ' m · Samples: ' + (connectedTowerSamples?.toString() ?? '—'),
+                          'الخلية: ' + (latestCellSnapshot?['cellId']?.toString() ?? '—') + ' · النطاق: ' + (latestBand ?? '—') + '\nالمسافة التقريبية: ' + _formatTowerDistance(connectedTowerDistanceMeters!) + ' · هامش تقدير الموقع: ' + (connectedTowerRangeMeters?.toString() ?? '—') + ' م · عينات القاعدة: ' + (connectedTowerSamples?.toString() ?? '—'),
+                          'Cell: ' + (latestCellSnapshot?['cellId']?.toString() ?? '—') + ' · Band: ' + (latestBand ?? '—') + '\nEstimated distance: ' + _formatTowerDistance(connectedTowerDistanceMeters!) + ' · Location estimate margin: ' + (connectedTowerRangeMeters?.toString() ?? '—') + ' m · Samples: ' + (connectedTowerSamples?.toString() ?? '—'),
                         ),
                         style: TextStyle(color: primaryTextColor, fontSize: 11, height: 1.4),
                       ),
