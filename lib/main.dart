@@ -4189,6 +4189,19 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
             ),
             if (showHeatmap)
               CircleLayer(circles: buildHeatmapCircles()),
+            if (connectedTowerPosition != null && connectedTowerRangeMeters != null && connectedTowerRangeMeters! > 0)
+              CircleLayer(
+                circles: [
+                  CircleMarker(
+                    point: connectedTowerPosition!,
+                    radius: connectedTowerRangeMeters!.toDouble(),
+                    useRadiusInMeter: true,
+                    color: Colors.redAccent.withValues(alpha: 0.10),
+                    borderColor: Colors.redAccent.withValues(alpha: 0.55),
+                    borderStrokeWidth: 1.5,
+                  ),
+                ],
+              ),
             if (showDriveTest)
               PolylineLayer(polylines: buildDriveTestLines()),
             if (currentPosition != null && connectedTowerPosition != null)
