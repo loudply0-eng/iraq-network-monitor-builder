@@ -26,6 +26,7 @@ import 'services/internet_speed_test.dart';
 import 'services/signal_history_analytics.dart';
 import 'services/update_manifest_verifier.dart';
 import 'services/cell_tower_locator.dart';
+import 'services/registered_radio_readings.dart';
 
 class _UpdateSizeLimitException implements Exception {
   const _UpdateSizeLimitException();
@@ -606,6 +607,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   double? latestSinr;
   String? latestBand;
   Map<String, dynamic>? latestCellSnapshot;
+  List<RegisteredRadioReading> registeredRadioReadings = const [];
   LatLng? connectedTowerPosition;
   double? connectedTowerDistanceMeters;
   int? connectedTowerRangeMeters;
@@ -1801,7 +1803,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       }
 
       final data = Map<String, dynamic>.from(raw);
-      latestCellSnapshot = data['cellAvailable'] == true ? data : null;
+      final radios = parseRegisteredRadioReadings(data);
 
       List<Map<String, dynamic>> parsedNeighborCells = <Map<String, dynamic>>[];
       try {
@@ -1846,6 +1848,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
           latestEnbId = null;
           latestBand = null;
           latestCellSnapshot = null;
+          registeredRadioReadings = const [];
           neighborCells = parsedNeighborCells;
           simCards = parsedSimCards;
           signalErrorMessage = tr('الشبكة الحالية: $networkLabel. الهاتف لم يزوّد التطبيق بخلية مسجّلة حالياً؛ لذلك لا يمكن عرض قياسات الخلية.', 'Current network: $networkLabel. The phone has not provided a registered cell, so cell measurements cannot be shown.');
@@ -1863,6 +1866,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
 
       if (!mounted) return;
       setState(() {
+        latestCellSnapshot = data;
+        registeredRadioReadings = radios;
         latestRsrp = rsrp;
         latestSinr = sinr;
         latestRsrq = rsrq;
@@ -1900,12 +1905,16 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         _ => tr('حدثت مشكلة أثناء جلب معلومات الشبكة. حاول مرة أخرى.', 'There was a problem reading network information. Please try again.'),
       };
       setState(() {
+        registeredRadioReadings = const [];
+        latestCellSnapshot = null;
         signalErrorMessage = message;
         signalUpdatedAt = tr('لم تكتمل القراءة', 'Reading incomplete');
       });
     } catch (_) {
       if (mounted) {
         setState(() {
+          registeredRadioReadings = const [];
+          latestCellSnapshot = null;
           signalErrorMessage = tr('تعذّر جلب معلومات الإشارة حالياً. حاول إعادة القراءة.', 'Signal information is unavailable. Please try again.');
           signalUpdatedAt = tr('لم تكتمل القراءة', 'Reading incomplete');
         });
@@ -3943,6 +3952,39 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
               metric('RSSI', latestRssi, 'dBm', tr('قوة الاستقبال', 'Received signal')),
             ],
           ),
+          if (registeredRadioReadings.isNotEmpty)
+            Container(
+              margin: const EdgeInsets.only(top: 10),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: panelColor,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(tr('القراءات المسجلة من الهاتف', 'Registered radio readings'),
+                      style: TextStyle(color: primaryTextColor, fontWeight: FontWeight.w800)),
+                  Text(tr('قد لا يوفّر الهاتف قراءتين معاً. هذه ليست إثباتاً لتفعيل دمج الترددات.',
+                      'The phone may not expose both radios. These readings do not prove carrier aggregation.'),
+                      style: TextStyle(color: mutedTextColor, fontSize: 11)),
+                  for (final radio in registeredRadioReadings)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 10),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(radio.radio, style: TextStyle(color: accentColor, fontWeight: FontWeight.w800)),
+                          Text('RSRP: ${radio.rsrp ?? '—'} dBm · RSRQ: ${radio.rsrq ?? '—'} dB',
+                              style: TextStyle(color: primaryTextColor)),
+                          Text('SINR: ${radio.sinr ?? '—'} dB · Band: ${radio.band ?? '—'}',
+                              style: TextStyle(color: primaryTextColor)),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
           if (latestSinr == null)
             Container(
               margin: const EdgeInsets.only(top: 10),
