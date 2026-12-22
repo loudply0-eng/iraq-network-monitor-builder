@@ -14,6 +14,11 @@ on:
     branches: [main]
   workflow_dispatch:
     inputs:
+      publish_release:
+        description: 'Authorize production signing and OTA publication'
+        required: false
+        type: boolean
+        default: false
       force_publish:
         description: 'Repair and republish the current version to the update server'
         required: false
@@ -91,10 +96,10 @@ jobs:
 
       - name: Decide whether a new production release is required
         id: release_gate
-        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.publish_release == true
         shell: bash
         env:
-          FORCE_RELEASE: ${{ github.event.inputs.force_publish || contains(github.event.head_commit.message || '', '[repair-publish]') }}
+          FORCE_RELEASE: ${{ inputs.force_publish }}
         run: |
           set -euo pipefail
           python3 - <<'PY'
@@ -141,6 +146,8 @@ jobs:
           published = tuple(int(part) for part in published_match.groups())
           import os
           force_release = os.environ.get("FORCE_RELEASE", "false").strip().lower() == "true"
+          if force_release and candidate < published:
+              raise SystemExit("Repair publish refused: candidate is older than production.")
           if force_release:
               print(f"Repair publish requested for {candidate_text}.")
               should_release = True
