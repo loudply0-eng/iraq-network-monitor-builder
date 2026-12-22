@@ -26,6 +26,7 @@ import 'services/internet_speed_test.dart';
 import 'services/signal_history_analytics.dart';
 import 'services/update_manifest_verifier.dart';
 import 'services/cell_tower_locator.dart';
+import 'services/serving_cell_lookup_guard.dart';
 
 class _UpdateSizeLimitException implements Exception {
   const _UpdateSizeLimitException();
@@ -605,6 +606,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   int? latestRsrp, latestRsrq, latestRssi, latestEnbId;
   double? latestSinr;
   String? latestBand;
+  final _towerCellGuard = ServingCellLookupGuard();
   Map<String, dynamic>? latestCellSnapshot;
   LatLng? connectedTowerPosition;
   double? connectedTowerDistanceMeters;
@@ -1801,7 +1803,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       }
 
       final data = Map<String, dynamic>.from(raw);
-      latestCellSnapshot = data['cellAvailable'] == true ? data : null;
+      if (!mounted) return;
+      setState(() => _observeTowerCell(data['cellAvailable'] == true ? data : null));
 
       List<Map<String, dynamic>> parsedNeighborCells = <Map<String, dynamic>>[];
       try {
@@ -1845,7 +1848,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
           latestRssi = null;
           latestEnbId = null;
           latestBand = null;
-          latestCellSnapshot = null;
+          _observeTowerCell(null);
           neighborCells = parsedNeighborCells;
           simCards = parsedSimCards;
           signalErrorMessage = tr('الشبكة الحالية: $networkLabel. الهاتف لم يزوّد التطبيق بخلية مسجّلة حالياً؛ لذلك لا يمكن عرض قياسات الخلية.', 'Current network: $networkLabel. The phone has not provided a registered cell, so cell measurements cannot be shown.');
@@ -1900,12 +1903,14 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         _ => tr('حدثت مشكلة أثناء جلب معلومات الشبكة. حاول مرة أخرى.', 'There was a problem reading network information. Please try again.'),
       };
       setState(() {
+        _observeTowerCell(null);
         signalErrorMessage = message;
         signalUpdatedAt = tr('لم تكتمل القراءة', 'Reading incomplete');
       });
     } catch (_) {
       if (mounted) {
         setState(() {
+          _observeTowerCell(null);
           signalErrorMessage = tr('تعذّر جلب معلومات الإشارة حالياً. حاول إعادة القراءة.', 'Signal information is unavailable. Please try again.');
           signalUpdatedAt = tr('لم تكتمل القراءة', 'Reading incomplete');
         });
@@ -2026,6 +2031,22 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     }
   }
 
+  // Called inside setState. Measurements for a different serving cell must
+  // never be displayed using the current cell's identity.
+  void _observeTowerCell(Map<String, dynamic>? cell) {
+    latestCellSnapshot = cell;
+    if (!_towerCellGuard.observe(cell)) return;
+    final hadTower = connectedTowerPosition != null || locatingConnectedTower;
+    connectedTowerPosition = null;
+    connectedTowerDistanceMeters = null;
+    connectedTowerRangeMeters = null;
+    connectedTowerSamples = null;
+    towerLookupStatus = !hadTower ? '' : tr(
+      'تغيّرت الخلية. أعد تحديد موقع البرج.',
+      'The serving cell changed. Locate the tower again.',
+    );
+  }
+
   Future<void> _lookupConnectedTower() async {
     if (locatingConnectedTower || !mounted) return;
     setState(() {
@@ -2035,12 +2056,14 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         'Reading the serving cell and your location...',
       );
     });
+    int? lookupGeneration;
     try {
       if (latestCellSnapshot == null) {
         await getSignal();
       }
+      if (!mounted) return;
       final cell = latestCellSnapshot;
-      if (cell == null || cell['cellAvailable'] != true) {
+      if (cell == null || !_towerCellGuard.hasIdentity) {
         throw CellTowerLookupException(
           tr(
             'الهاتف لم يوفّر هوية برج مسجّل. أعد قراءة الإشارة وتأكد من صلاحيات الموقع والهاتف.',
@@ -2049,7 +2072,12 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         );
       }
 
+      final generation = _towerCellGuard.generation;
+      lookupGeneration = generation;
+      bool isCurrent() => mounted && _towerCellGuard.isCurrent(generation);
+
       final locationPermission = await Permission.locationWhenInUse.status;
+      if (!isCurrent()) return;
       if (!locationPermission.isGranted) {
         throw CellTowerLookupException(
           tr('اسمح بصلاحية الموقع أولاً.', 'Allow location permission first.'),
@@ -2062,6 +2090,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
           timeLimit: Duration(seconds: 15),
         ),
       );
+      if (!isCurrent()) return;
       final userPosition = LatLng(position.latitude, position.longitude);
       if (mounted) {
         setState(() {
@@ -2071,6 +2100,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       }
 
       final apiKey = await _ensureCellDatabaseApiKey();
+      if (!isCurrent()) return;
       if (apiKey == null || apiKey.isEmpty) {
         if (mounted) {
           setState(() => towerLookupStatus = tr(
@@ -2082,6 +2112,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       }
 
       final tower = await CellTowerLocator().lookup(apiKey: apiKey, cell: cell);
+      if (!isCurrent()) return;
       if (tower == null) {
         throw CellTowerLookupException(
           tr(
@@ -2123,7 +2154,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                   : 9.0;
       mapController.move(midpoint, zoom);
     } catch (error) {
-      if (mounted) {
+      final generation = lookupGeneration;
+      if (mounted && (generation == null || _towerCellGuard.isCurrent(generation))) {
         setState(() {
           towerLookupStatus = error is CellTowerLookupException
               ? error.message
