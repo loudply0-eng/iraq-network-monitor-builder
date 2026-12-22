@@ -26,6 +26,8 @@ class CellTowerLocation {
     final longitude = _asDouble(json['lon']);
     if (latitude == null ||
         longitude == null ||
+        !latitude.isFinite ||
+        !longitude.isFinite ||
         latitude < -90 ||
         latitude > 90 ||
         longitude < -180 ||
@@ -49,7 +51,7 @@ class CellTowerLocation {
   }
 
   static int? _asInt(dynamic value) {
-    if (value is num) return value.toInt();
+    if (value is num) return value.isFinite ? value.toInt() : null;
     return int.tryParse(value?.toString() ?? '');
   }
 }
@@ -64,6 +66,9 @@ class CellTowerLookupException implements Exception {
 
 /// Looks up the currently registered cell by MCC/MNC/TAC/full Cell ID.
 class CellTowerLocator {
+  CellTowerLocator({http.Client Function()? clientFactory})
+      : _clientFactory = clientFactory ?? http.Client.new;
+  final http.Client Function() _clientFactory;
   static const _maxResponseBytes = 32 * 1024;
 
   Future<CellTowerLocation?> lookup({
@@ -107,7 +112,7 @@ class CellTowerLocator {
       'format': 'json',
     });
 
-    final client = http.Client();
+    final client = _clientFactory();
     try {
       final request = http.Request('GET', uri)
         ..followRedirects = false
@@ -141,13 +146,8 @@ class CellTowerLocator {
         throw const CellTowerLookupException('استجابة قاعدة الأبراج غير مفهومة.');
       }
       final payload = Map<String, dynamic>.from(decoded);
-      final apiMessage = payload['message']?.toString().trim();
       if (payload['stat'] == 'fail' || payload['error'] != null) {
-        throw CellTowerLookupException(
-          apiMessage?.isNotEmpty == true
-              ? apiMessage!
-              : 'رفضت خدمة OpenCelliD طلب تحديد البرج.',
-        );
+        throw const CellTowerLookupException('رفضت خدمة OpenCelliD طلب تحديد البرج.');
       }
 
       if (payload['lat'] == null || payload['lon'] == null) return null;
@@ -156,8 +156,8 @@ class CellTowerLocator {
       rethrow;
     } on FormatException {
       throw const CellTowerLookupException('تعذر قراءة بيانات البرج من قاعدة البيانات.');
-    } catch (error) {
-      throw CellTowerLookupException('تعذر الوصول إلى OpenCelliD: ' + error.toString());
+    } catch (_) {
+      throw const CellTowerLookupException('تعذر الوصول إلى OpenCelliD. تحقق من الإنترنت أو حاول مجدداً.');
     } finally {
       client.close();
     }
@@ -166,6 +166,7 @@ class CellTowerLocator {
   static int? _integer(dynamic value) {
     if (value is int) return value >= 0 ? value : null;
     if (value is num) {
+      if (!value.isFinite) return null;
       final parsed = value.toInt();
       return parsed >= 0 ? parsed : null;
     }
