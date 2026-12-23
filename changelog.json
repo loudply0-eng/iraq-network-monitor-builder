@@ -1,6 +1,22 @@
 {
-  "latest_version": "1.0.39+42",
+  "latest_version": "1.0.40+43",
   "releases": [
+    {
+      "version": "1.0.40+43",
+      "date": "2026-12-23",
+      "notes_ar": [
+        "إضافة عرض موقع البرج المتصل به من قاعدة بيانات OpenCelliD، مع توضيح أن الموقع والمسافة تقديريان وقد تكون البيانات غير متوفرة؛ الاستعلام يدوي وبمفتاح المستخدم.",
+        "تحسين التحقق من الخلية الحالية عند تبدّل الاتصال، ومنع ظهور نتائج الخلية القديمة بعد تغيّرها.",
+        "تحسين تنبيه ضعف الإشارة عند الانخفاض التدريجي، مع منع تكرار التنبيهات المتقاربة وإعادة ضبطها عند تغيّر الخلية أو البيانات.",
+        "عرض النطاق الحالي وشرح حدود نظام Android بوضوح، دون ادعاء إمكان قفل النطاق على جميع الأجهزة."
+      ],
+      "notes_en": [
+        "Show an estimated connected cell location using the user-provided OpenCelliD key and a manual lookup; location and distance are approximate and may be unavailable.",
+        "Prevent stale cell lookup results after the active connection or cell changes.",
+        "Improve weak-signal alert detection on gradual signal loss, hysteresis and cooldown handling.",
+        "Show current band information and Android limitations without claiming unsupported modem band locking."
+      ]
+    },
     {
       "version": "1.0.39+42",
       "date": "2026-11-29",
