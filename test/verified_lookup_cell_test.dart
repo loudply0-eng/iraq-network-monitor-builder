@@ -41,4 +41,14 @@ void main() {
     expect(g.observe({...good, 'subscriptionId': 8}), isTrue);
     expect(g.isCurrent(generation), isFalse);
   });
+  test('immutable observation cannot be reused after cached-read generation change', () {
+    final source = {...good, 'band': 'B78'};
+    final g = ServingCellLookupGuard()..observe(source);
+    final observation = VerifiedLookupObservation(source, g.generation);
+    source['band'] = 'B3';
+    expect(observation.cell['band'], 'B78');
+    expect(observation.matches(g.generation), isTrue);
+    g.observe({...good, 'cellId': 999});
+    expect(observation.matches(g.generation), isFalse);
+  });
 }

@@ -1,11 +1,11 @@
 {
-  "latest_version": "1.0.42+45",
+  "latest_version": "1.0.43+46",
   "notes_ar": [
-    "طلب قراءة حديثة من المودم عند تحديد موقع البرج والتحقق من وقت القياس وشريحة البيانات قبل الاستعلام وبعده؛ إذا قيّد أندرويد التحديث لا يعرض التطبيق نتيجة غير مؤكدة.",
-    "فصل موقع GPS الفعلي عن التركيز على قراءة محفوظة بالخريطة، لتبقى المسافة والخط إلى البرج مرتبطين بالموقع الفعلي."
+    "عرض هوية الخلية والنطاق من قراءة المودم المؤكدة نفسها، وعدم إسناد نطاق سابق لخلية مختلفة أو تخمين نطاق مفقود.",
+    "الحصول على موقع GPS حديث بعد إكمال إعداد مفتاح قاعدة الأبراج، وإعادة التحقق من حداثته قبل عرض المسافة؛ إخفاء المسافة والخط عند انتهاء صلاحية القراءة."
   ],
   "notes_en": [
-    "Use an explicit timestamp-verified modem sample for manual cell location before and after lookup; reject stale, unavailable or rate-limited radio data instead of displaying an unconfirmed connected tower.",
-    "Separate the actual GPS fix from historical map focus so connected-tower distance and the map line use the live GPS position."
+    "Display the cell identifier and band from the same immutable, generation-bound verified modem observation; never substitute a previous or unknown band.",
+    "Acquire current GPS only after the cell database key setup, recheck freshness before final confirmation, and hide the distance and line when the fix expires."
   ]
 }

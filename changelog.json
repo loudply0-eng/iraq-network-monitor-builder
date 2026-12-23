@@ -1,6 +1,18 @@
 {
-  "latest_version": "1.0.42+45",
+  "latest_version": "1.0.43+46",
   "releases": [
+    {
+      "version": "1.0.43+46",
+      "date": "2026-12-23",
+      "notes_ar": [
+        "عرض هوية الخلية والنطاق من قراءة المودم المؤكدة نفسها، وعدم إسناد نطاق سابق لخلية مختلفة أو تخمين نطاق مفقود.",
+        "الحصول على موقع GPS حديث بعد إكمال إعداد مفتاح قاعدة الأبراج، وإعادة التحقق من حداثته قبل عرض المسافة؛ إخفاء المسافة والخط عند انتهاء صلاحية القراءة."
+      ],
+      "notes_en": [
+        "Display the cell identifier and band from the same immutable, generation-bound verified modem observation; never substitute a previous or unknown band.",
+        "Acquire current GPS only after the cell database key setup, recheck freshness before final confirmation, and hide the distance and line when the fix expires."
+      ]
+    },
     {
       "version": "1.0.42+45",
       "date": "2026-12-23",

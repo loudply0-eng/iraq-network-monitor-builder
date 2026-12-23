@@ -84,6 +84,7 @@ void main() {
     final dynamic state = tester.state(find.byType(MapScreen));
     state.connectedTowerPosition = const LatLng(33.0, 44.0);
     state.latestActualGpsPosition = const LatLng(33.001, 44.0);
+    state.latestActualGpsAt = DateTime.now();
     expect(state.connectedTowerDistanceMeters, closeTo(111, 3));
     state.latestActualGpsPosition = const LatLng(33.010, 44.0);
     expect(state.connectedTowerDistanceMeters, closeTo(1112, 10));

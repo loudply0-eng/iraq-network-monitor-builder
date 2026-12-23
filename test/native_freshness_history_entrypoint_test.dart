@@ -98,6 +98,7 @@ void main() {
       // Test can also run against the exact prior app where this field did not exist.
       try {
         state.latestActualGpsPosition = actual;
+        state.latestActualGpsAt = DateTime.now();
       } on NoSuchMethodError {
         /* prior source */
       }

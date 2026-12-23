@@ -16,3 +16,15 @@ Map<String, dynamic> verifiedLookupCell(Object? raw) {
   }
   return data;
 }
+
+/// Bind the immutable native observation to the exact serving-cell generation.
+/// A later ordinary cached read cannot authorize a query with an older snapshot.
+class VerifiedLookupObservation {
+  VerifiedLookupObservation(Map<String, dynamic> cell, this.generation)
+    : cell = Map<String, dynamic>.unmodifiable(cell);
+
+  final Map<String, dynamic> cell;
+  final int generation;
+
+  bool matches(int currentGeneration) => generation == currentGeneration;
+}
