@@ -1,0 +1,109 @@
+name: Monitor verified production 43 public download mirror only
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/qa-mirror-only-43.yml']
+permissions:
+  contents: read
+concurrency:
+  group: android-build-refs/heads/main-workflow_dispatch
+  cancel-in-progress: false
+jobs:
+  mirror:
+    if: github.repository == 'loudply0-eng/iraq-network-monitor-builder' && github.repository_id == '1466204752' && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.ref_protected == true && github.event.before == '69b2761c2f6cd171e34fb326ec5605136f8e9039' && github.event.after == github.sha && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      EXACT_PARENT: 69b2761c2f6cd171e34fb326ec5605136f8e9039
+      REPO: loudply0-eng/iraq-network-monitor-builder
+      PROVENANCE: 85031be68e0f850fb6978136a3eeb4619738c635
+      TAG: iraq-net-monitor-1.0.40-43-oracle-mirror
+      ASSET: Iraq-Net-Monitor-1.0.40-43.apk
+      APK_SHA: b12f87b61ee2ad03695a88472c2a04105f07fa6c731c0b2beb26d536a8b17ff6
+      MANIFEST_SHA: c93ec47d3bf41a8f45b2e1a2d7ec56a49c8b39de5a0882164bef2c34437bfa51
+      SIG_SHA: 7240bf2519b3e402ed0460152fe75fd4f4257a4249ee042d983e9ad4c82134ad
+      APK_URL: https://mahmoudaljuorany.store/updates/iraq-network-monitor/iraq-network-monitor-1.0.40-43.apk
+      OTA_URL: https://mahmoudaljuorany.store/updates/iraq-network-monitor/version.json
+      EXPECTED_PATH: .github/workflows/qa-mirror-only-43.yml
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Validate protected transition and exact live public artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^1)" = "$EXACT_PARENT"
+          test "$(git diff --name-status "$EXACT_PARENT" HEAD)" = "$(printf 'A\t%s' "$EXPECTED_PATH")"
+          test "$(git show HEAD:pubspec.yaml | grep '^version:')" = 'version: 1.0.39+42'
+          git fetch --no-tags --depth 1 origin "$PROVENANCE"
+          test "$(git rev-parse FETCH_HEAD^{tree})" = 'a04bae814e3b1a4df4e867dd1176cfa357a04cec'
+          test "$(git show FETCH_HEAD:pubspec.yaml | grep '^version:')" = 'version: 1.0.40+43'
+          cd "$RUNNER_TEMP"
+          curl -fSL --retry 3 --max-time 180 "$APK_URL" -o "$ASSET"
+          test "$(stat -c %s "$ASSET")" = 51659469
+          printf '%s  %s\n' "$APK_SHA" "$ASSET" | sha256sum -c -
+          unzip -tq "$ASSET"
+          curl -fSL --retry 3 --max-time 60 "$OTA_URL" -o live.json
+          curl -fSL --retry 3 --max-time 60 "$OTA_URL.sig" -o live.sig
+          printf '%s  %s\n' "$MANIFEST_SHA" live.json "$SIG_SHA" live.sig | sha256sum -c -
+          printf 'MCowBQYDK2VwAyEA9QgpQzA+3JRVfiOH10GGvJI3/U2Zs+DYjn1vhqc9SxI=' | base64 -d > pub.der
+          base64 -d live.sig > sig.bin
+          openssl pkeyutl -verify -rawin -pubin -keyform DER -inkey pub.der -in live.json -sigfile sig.bin
+      - name: Create a new draft mirror and verify its immutable asset before publishing
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          api="https://api.github.com/repos/$REPO"
+          for path in "releases/tags/$TAG" "git/ref/tags/$TAG"; do
+            status=$(curl -sS --max-time 60 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' -o preflight.json -w '%{http_code}' "$api/$path")
+            test "$status" = 404 || { echo "Mirror tag/release is not provably absent: $status"; exit 1; }
+          done
+          gh api --paginate "repos/$REPO/releases" --jq '.[].tag_name' > release-tags.txt
+          if grep -Fxq "$TAG" release-tags.txt; then echo 'Existing draft or release found; stop.'; exit 1; fi
+          printf 'Existing public Oracle Android APK, unchanged. Size: 51,659,469 bytes. SHA-256: `%s`. Original APK certificate verified: `f29ff0e87eabbe89ce0664727652e870eddca3acbfbfe9fab18505e0340b62b8`. Exact signed app source: `%s`. Distribution mirror of the actual signed source, not a claim that default main has been source-aligned. No new build, re-signing or update-channel change.\n' "$APK_SHA" "$PROVENANCE" > notes.md
+          gh release create "$TAG" "$ASSET" --repo "$REPO" --target "$PROVENANCE" --draft --title 'IRAQ NET MONITOR PRO 1.0.40 (Build 43) — Oracle mirror' --notes-file notes.md
+          gh api --paginate "repos/$REPO/releases" --jq '.[] | select(.tag_name=="iraq-net-monitor-1.0.40-43-oracle-mirror")' > draft.json
+          # Verify GitHub API asset digest, metadata and actual authenticated download.
+          python3 - <<'PY'
+          import json,os
+          d=json.load(open('draft.json'))
+          assert d['draft'] is True and not d['prerelease'] and d['tag_name']==os.environ['TAG']
+          assert d['target_commitish']==os.environ['PROVENANCE']
+          assert len(d['assets'])==1
+          a=d['assets'][0]
+          assert a['name']==os.environ['ASSET'] and a['size']==51659469 and a['state']=='uploaded'
+          assert a['digest']=='sha256:'+os.environ['APK_SHA']
+          open('release-id','w').write(str(d['id']))
+          open('asset-id','w').write(str(a['id']))
+          PY
+          gh api -H 'Accept: application/octet-stream' "repos/$REPO/releases/assets/$(cat asset-id)" > downloaded.apk
+          test "$(stat -c %s downloaded.apk)" = 51659469
+          printf '%s  downloaded.apk\n' "$APK_SHA" | sha256sum -c -
+          # Recheck the original live OTA before making the draft visible.
+          curl -fSL --retry 3 --max-time 60 "$OTA_URL" -o live-before-publish.json
+          curl -fSL --retry 3 --max-time 60 "$OTA_URL.sig" -o live-before-publish.sig
+          printf '%s  %s\n' "$MANIFEST_SHA" live-before-publish.json "$SIG_SHA" live-before-publish.sig | sha256sum -c -
+          gh api -X PATCH "repos/$REPO/releases/$(cat release-id)" -F draft=false -f make_latest=true > published.json
+          python3 - <<'PY'
+          import json,os
+          d=json.load(open('published.json'))
+          assert d['draft'] is False and not d['prerelease'] and d['tag_name']==os.environ['TAG'] and len(d['assets'])==1
+          assert d['target_commitish']==os.environ['PROVENANCE']
+          a=d['assets'][0]
+          assert a['name']==os.environ['ASSET'] and a['size']==51659469 and a['state']=='uploaded'
+          assert a['digest']=='sha256:'+os.environ['APK_SHA']
+          PY
+          curl -fSL --retry 5 --retry-all-errors --retry-delay 3 --max-time 180 "https://github.com/$REPO/releases/download/$TAG/$ASSET" -o public.apk
+          test "$(stat -c %s public.apk)" = 51659469
+          printf '%s  public.apk\n' "$APK_SHA" | sha256sum -c -
+          curl -fSL --retry 3 --max-time 60 "$OTA_URL" -o live-after-publish.json
+          curl -fSL --retry 3 --max-time 60 "$OTA_URL.sig" -o live-after-publish.sig
+          printf '%s  %s\n' "$MANIFEST_SHA" live-after-publish.json "$SIG_SHA" live-after-publish.sig | sha256sum -c -
+          echo 'EXACT_PUBLIC_MIRROR_VERIFIED; NO_REBUILD_NO_SIGN_NO_OTA_CHANGE'
