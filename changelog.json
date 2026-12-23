@@ -1,6 +1,18 @@
 {
-  "latest_version": "1.0.40+43",
+  "latest_version": "1.0.41+44",
   "releases": [
+    {
+      "version": "1.0.41+44",
+      "date": "2026-12-23",
+      "notes_ar": [
+        "تحديث قراءة الخلية فعلياً قبل طلب تحديد موقع البرج، وإعادة التحقق من الخلية قبل الاستعلام وبعده حتى لا تظهر نتيجة اتصال قديم عند تبدّل الخلية.",
+        "احتساب المسافة التقديرية من أحدث موقع GPS إلى موقع البرج المحفوظ، وتحديثها عند تحرك المستخدم دون تخمين موقع البرج."
+      ],
+      "notes_en": [
+        "Refresh the actual serving cell before manual tower lookup; recheck identity before and after the query to reject stale results after a handover.",
+        "Derive estimated tower distance from the latest GPS position and retained tower coordinates, so distance follows movement without guessing the tower position."
+      ]
+    },
     {
       "version": "1.0.40+43",
       "date": "2026-12-23",

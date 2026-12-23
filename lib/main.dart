@@ -27,6 +27,8 @@ import 'services/signal_history_analytics.dart';
 import 'services/update_manifest_verifier.dart';
 import 'services/cell_tower_locator.dart';
 import 'services/serving_cell_lookup_guard.dart';
+import 'services/serving_cell_read_gate.dart';
+import 'services/tower_distance.dart';
 
 class _UpdateSizeLimitException implements Exception {
   const _UpdateSizeLimitException();
@@ -595,6 +597,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   bool downloadingUpdate = false;
   final ValueNotifier<String> updateProgressMessage = ValueNotifier<String>('');
   bool isReadingSignal = false;
+  final _servingCellReadGate = ServingCellReadGate();
   bool autoRefresh = false;
   Timer? signalTimer;
   final List<int> signalHistory = <int>[];
@@ -609,7 +612,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   final _towerCellGuard = ServingCellLookupGuard();
   Map<String, dynamic>? latestCellSnapshot;
   LatLng? connectedTowerPosition;
-  double? connectedTowerDistanceMeters;
+  double? get connectedTowerDistanceMeters =>
+      approximateTowerDistance(currentPosition, connectedTowerPosition);
   int? connectedTowerRangeMeters;
   int? connectedTowerSamples;
   bool locatingConnectedTower = false;
@@ -1779,8 +1783,11 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> getSignal() async {
-    if (isReadingSignal) return;
+  Future<void> getSignal() =>
+      _servingCellReadGate.runSignal(_readSignal);
+
+  Future<void> _readSignal() async {
+    if (!mounted) return;
     isReadingSignal = true;
     try {
       // Android requires runtime location permission to expose nearby cell data.
@@ -2045,13 +2052,26 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     if (!_towerCellGuard.observe(cell)) return;
     final hadTower = connectedTowerPosition != null || locatingConnectedTower;
     connectedTowerPosition = null;
-    connectedTowerDistanceMeters = null;
     connectedTowerRangeMeters = null;
     connectedTowerSamples = null;
     towerLookupStatus = !hadTower ? '' : tr(
       'تغيّرت الخلية. أعد تحديد موقع البرج.',
       'The serving cell changed. Locate the tower again.',
     );
+  }
+
+  Future<void> _readLookupIdentity() async {
+    if (!mounted) return;
+    final raw = await platform.invokeMethod('getCellData');
+    if (!mounted) return;
+    if (raw is! Map) {
+      throw CellTowerLookupException(tr(
+        'تعذر تأكيد هوية الخلية الحالية. أعد المحاولة.',
+        'Could not confirm the current serving cell. Try again.',
+      ));
+    }
+    final data = Map<String, dynamic>.from(raw);
+    setState(() => _observeTowerCell(data['cellAvailable'] == true ? data : null));
   }
 
   Future<void> _lookupConnectedTower() async {
@@ -2065,9 +2085,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     });
     int? lookupGeneration;
     try {
-      if (latestCellSnapshot == null) {
-        await getSignal();
-      }
+      // Cached data may predate this explicit lookup. Wait for any active
+      // read, then perform a fresh signal reading before capturing identity.
+      await _servingCellReadGate.refreshSignal(_readSignal);
       if (!mounted) return;
       final cell = latestCellSnapshot;
       if (cell == null || !_towerCellGuard.hasIdentity) {
@@ -2118,7 +2138,12 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         return;
       }
 
+      // GPS/key setup can outlast a handover even when auto-refresh is off.
+      // Recheck the local radio identity without another network lookup.
+      await _servingCellReadGate.refreshIdentity(_readLookupIdentity);
+      if (!isCurrent()) return;
       final tower = await CellTowerLocator().lookup(apiKey: apiKey, cell: cell);
+      await _servingCellReadGate.refreshIdentity(_readLookupIdentity);
       if (!isCurrent()) return;
       if (tower == null) {
         throw CellTowerLookupException(
@@ -2129,17 +2154,12 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         );
       }
 
-      final distance = Geolocator.distanceBetween(
-        userPosition.latitude,
-        userPosition.longitude,
-        tower.latitude,
-        tower.longitude,
-      );
       final towerPosition = LatLng(tower.latitude, tower.longitude);
+      final displayPosition = currentPosition ?? userPosition;
+      final distance = approximateTowerDistance(displayPosition, towerPosition)!;
       if (!mounted) return;
       setState(() {
         connectedTowerPosition = towerPosition;
-        connectedTowerDistanceMeters = distance;
         connectedTowerRangeMeters = tower.rangeMeters;
         connectedTowerSamples = tower.samples;
         towerLookupStatus = tr(
@@ -2149,8 +2169,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       });
 
       final midpoint = LatLng(
-        (userPosition.latitude + towerPosition.latitude) / 2,
-        (userPosition.longitude + towerPosition.longitude) / 2,
+        (displayPosition.latitude + towerPosition.latitude) / 2,
+        (displayPosition.longitude + towerPosition.longitude) / 2,
       );
       final double zoom = distance < 700
           ? 14.5
@@ -2168,7 +2188,6 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
               ? error.message
               : tr('تعذر تحديد البرج: ' + error.toString(), 'Could not locate the cell: ' + error.toString());
           connectedTowerPosition = null;
-          connectedTowerDistanceMeters = null;
           connectedTowerRangeMeters = null;
           connectedTowerSamples = null;
         });
