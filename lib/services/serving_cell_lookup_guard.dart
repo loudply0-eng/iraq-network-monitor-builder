@@ -28,9 +28,13 @@ class ServingCellLookupGuard {
     final radio = tech.contains('NR') || tech.contains('5G')
         ? 'NR'
         : tech.contains('LTE') || tech.contains('4G')
-            ? 'LTE'
-            : null;
+        ? 'LTE'
+        : null;
     if (radio == null) return null;
-    return '$radio:${fields.join(":")}';
+    final subscription = int.tryParse(cell['subscriptionId']?.toString() ?? '');
+    final scope = subscription != null && subscription >= 0
+        ? subscription.toString()
+        : 'unknown';
+    return '$scope:$radio:${fields.join(":")}';
   }
 }

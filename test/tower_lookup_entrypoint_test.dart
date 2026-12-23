@@ -14,11 +14,18 @@ void main() {
     const permissions = MethodChannel(
       'flutter.baseflow.com/permissions/methods',
     );
+    const gps = MethodChannel('flutter.baseflow.com/geolocator');
     var reads = 0;
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(permissions, (call) async {
       if (call.method == 'checkPermissionStatus') return 1;
+      return null;
+    });
+    messenger.setMockMethodCallHandler(gps, (call) async {
+      if (call.method == 'getCurrentPosition') {
+        throw PlatformException(code: 'FIXTURE_NO_GPS');
+      }
       return null;
     });
     messenger.setMockMethodCallHandler(channel, (call) async {
@@ -38,6 +45,7 @@ void main() {
     addTearDown(() {
       messenger.setMockMethodCallHandler(channel, null);
       messenger.setMockMethodCallHandler(permissions, null);
+      messenger.setMockMethodCallHandler(gps, null);
     });
     await tester.pumpWidget(const MyApp());
     final dynamic state = tester.state(find.byType(MapScreen));
@@ -75,11 +83,11 @@ void main() {
     await tester.pumpWidget(const MyApp());
     final dynamic state = tester.state(find.byType(MapScreen));
     state.connectedTowerPosition = const LatLng(33.0, 44.0);
-    state.currentPosition = const LatLng(33.001, 44.0);
+    state.latestActualGpsPosition = const LatLng(33.001, 44.0);
     expect(state.connectedTowerDistanceMeters, closeTo(111, 3));
-    state.currentPosition = const LatLng(33.010, 44.0);
+    state.latestActualGpsPosition = const LatLng(33.010, 44.0);
     expect(state.connectedTowerDistanceMeters, closeTo(1112, 10));
-    state.currentPosition = null;
+    state.latestActualGpsPosition = null;
     expect(state.connectedTowerDistanceMeters, isNull);
   });
 }

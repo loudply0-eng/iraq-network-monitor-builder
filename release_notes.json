@@ -1,11 +1,11 @@
 {
-  "latest_version": "1.0.41+44",
+  "latest_version": "1.0.42+45",
   "notes_ar": [
-    "تحديث قراءة الخلية فعلياً قبل طلب تحديد موقع البرج، وإعادة التحقق من الخلية قبل الاستعلام وبعده حتى لا تظهر نتيجة اتصال قديم عند تبدّل الخلية.",
-    "احتساب المسافة التقديرية من أحدث موقع GPS إلى موقع البرج المحفوظ، وتحديثها عند تحرك المستخدم دون تخمين موقع البرج."
+    "طلب قراءة حديثة من المودم عند تحديد موقع البرج والتحقق من وقت القياس وشريحة البيانات قبل الاستعلام وبعده؛ إذا قيّد أندرويد التحديث لا يعرض التطبيق نتيجة غير مؤكدة.",
+    "فصل موقع GPS الفعلي عن التركيز على قراءة محفوظة بالخريطة، لتبقى المسافة والخط إلى البرج مرتبطين بالموقع الفعلي."
   ],
   "notes_en": [
-    "Refresh the actual serving cell before manual tower lookup; recheck identity before and after the query to reject stale results after a handover.",
-    "Derive estimated tower distance from the latest GPS position and retained tower coordinates, so distance follows movement without guessing the tower position."
+    "Use an explicit timestamp-verified modem sample for manual cell location before and after lookup; reject stale, unavailable or rate-limited radio data instead of displaying an unconfirmed connected tower.",
+    "Separate the actual GPS fix from historical map focus so connected-tower distance and the map line use the live GPS position."
   ]
 }

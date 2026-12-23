@@ -1,6 +1,18 @@
 {
-  "latest_version": "1.0.41+44",
+  "latest_version": "1.0.42+45",
   "releases": [
+    {
+      "version": "1.0.42+45",
+      "date": "2026-12-23",
+      "notes_ar": [
+        "طلب قراءة حديثة من المودم عند تحديد موقع البرج والتحقق من وقت القياس وشريحة البيانات قبل الاستعلام وبعده؛ إذا قيّد أندرويد التحديث لا يعرض التطبيق نتيجة غير مؤكدة.",
+        "فصل موقع GPS الفعلي عن التركيز على قراءة محفوظة بالخريطة، لتبقى المسافة والخط إلى البرج مرتبطين بالموقع الفعلي."
+      ],
+      "notes_en": [
+        "Use an explicit timestamp-verified modem sample for manual cell location before and after lookup; reject stale, unavailable or rate-limited radio data instead of displaying an unconfirmed connected tower.",
+        "Separate the actual GPS fix from historical map focus so connected-tower distance and the map line use the live GPS position."
+      ]
+    },
     {
       "version": "1.0.41+44",
       "date": "2026-12-23",

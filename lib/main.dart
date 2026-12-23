@@ -28,6 +28,7 @@ import 'services/update_manifest_verifier.dart';
 import 'services/cell_tower_locator.dart';
 import 'services/serving_cell_lookup_guard.dart';
 import 'services/serving_cell_read_gate.dart';
+import 'services/verified_lookup_cell.dart';
 import 'services/tower_distance.dart';
 
 class _UpdateSizeLimitException implements Exception {
@@ -604,7 +605,10 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   final List<Map<String, dynamic>> readingHistory = <Map<String, dynamic>>[];
   SignalHistoryWindow selectedHistoryWindow = SignalHistoryWindow.all;
   final MapController mapController = MapController();
+  // Map focus may show a saved reading; it is never a live GPS fix.
   LatLng? currentPosition;
+  LatLng? latestActualGpsPosition;
+  DateTime? latestActualGpsAt;
   DateTime? lastGpsSampleAt;
   int? latestRsrp, latestRsrq, latestRssi, latestEnbId;
   double? latestSinr;
@@ -613,7 +617,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   Map<String, dynamic>? latestCellSnapshot;
   LatLng? connectedTowerPosition;
   double? get connectedTowerDistanceMeters =>
-      approximateTowerDistance(currentPosition, connectedTowerPosition);
+      approximateTowerDistance(latestActualGpsPosition, connectedTowerPosition);
   int? connectedTowerRangeMeters;
   int? connectedTowerSamples;
   bool locatingConnectedTower = false;
@@ -728,7 +732,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
           readingHistory
             ..clear()
             ..addAll(records.take(200));
-          currentPosition = readingHistory.isNotEmpty &&
+          currentPosition ??= readingHistory.isNotEmpty &&
                   readingHistory.first['latitude'] is num &&
                   readingHistory.first['longitude'] is num
               ? LatLng(
@@ -812,6 +816,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         latitude = position.latitude;
         longitude = position.longitude;
         currentPosition = LatLng(position.latitude, position.longitude);
+        latestActualGpsPosition = currentPosition;
+        latestActualGpsAt = now;
         lastGpsSampleAt = now;
         mapController.move(currentPosition!, 14);
       } catch (_) {
@@ -819,8 +825,11 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         // Cell measurements remain useful when GPS is unavailable.
       }
     } else {
-      latitude = currentPosition?.latitude;
-      longitude = currentPosition?.longitude;
+      final fixAt = latestActualGpsAt;
+      if (fixAt != null && now.difference(fixAt) < const Duration(minutes: 1)) {
+        latitude = latestActualGpsPosition?.latitude;
+        longitude = latestActualGpsPosition?.longitude;
+      }
     }
 
     final record = <String, dynamic>{
@@ -1683,7 +1692,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     final radio = data['radioTech']?.toString() ?? data['network']?.toString() ?? data['networkType']?.toString() ?? '';
     final isNr = radio.contains('NR') || radio.contains('5G');
     final channel = data['channel'] ?? data['arfcn'] ?? data['earfcn'] ?? '—';
-    final position = location ?? currentPosition;
+    final position = location ?? latestActualGpsPosition;
     final gps = position == null
         ? tr('GPS: غير متاح', 'GPS: unavailable')
         : 'GPS: ${position.latitude.toStringAsFixed(5)}, ${position.longitude.toStringAsFixed(5)}';
@@ -1903,7 +1912,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
           'rsrp': rsrp,
           'rsrq': rsrq,
           'sinr': sinr,
-        }, location: currentPosition);
+        }, location: latestActualGpsPosition);
       });
     } on PlatformException catch (e) {
       rsrpAlertTracker.reset();
@@ -2062,16 +2071,27 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
 
   Future<void> _readLookupIdentity() async {
     if (!mounted) return;
-    final raw = await platform.invokeMethod('getCellData');
-    if (!mounted) return;
-    if (raw is! Map) {
-      throw CellTowerLookupException(tr(
-        'تعذر تأكيد هوية الخلية الحالية. أعد المحاولة.',
-        'Could not confirm the current serving cell. Try again.',
-      ));
+    try {
+      final raw = await platform.invokeMethod('getFreshLookupCellData');
+      if (!mounted) return;
+      final data = verifiedLookupCell(raw);
+      setState(() => _observeTowerCell(data));
+      if (!_towerCellGuard.hasIdentity) {
+        throw StateError('Incomplete current cell identity');
+      }
+    } catch (_) {
+      final message = tr(
+        'لم يؤكد المودم قراءة حديثة للخلية. قد يقيّد أندرويد التحديثات؛ أعد المحاولة بعد قليل.',
+        'The modem did not confirm a fresh serving-cell reading. Android may limit refreshes; try again shortly.',
+      );
+      if (mounted) {
+        setState(() {
+          _observeTowerCell(null);
+          towerLookupStatus = message;
+        });
+      }
+      throw CellTowerLookupException(message);
     }
-    final data = Map<String, dynamic>.from(raw);
-    setState(() => _observeTowerCell(data['cellAvailable'] == true ? data : null));
   }
 
   Future<void> _lookupConnectedTower() async {
@@ -2085,30 +2105,18 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     });
     int? lookupGeneration;
     try {
-      // Cached data may predate this explicit lookup. Wait for any active
-      // read, then perform a fresh signal reading before capturing identity.
+      // Ordinary signal reads may be cached. Use them only for the existing
+      // explicit permission/status flow; never authorize a tower query with them.
       await _servingCellReadGate.refreshSignal(_readSignal);
       if (!mounted) return;
-      final cell = latestCellSnapshot;
-      if (cell == null || !_towerCellGuard.hasIdentity) {
-        throw CellTowerLookupException(
-          tr(
-            'الهاتف لم يوفّر هوية برج مسجّل. أعد قراءة الإشارة وتأكد من صلاحيات الموقع والهاتف.',
-            'The phone did not provide a registered cell identity. Refresh signal data and check location and phone permissions.',
-          ),
-        );
-      }
-
-      final generation = _towerCellGuard.generation;
-      lookupGeneration = generation;
-      bool isCurrent() => mounted && _towerCellGuard.isCurrent(generation);
-
       final locationPermission = await Permission.locationWhenInUse.status;
-      if (!isCurrent()) return;
-      if (!locationPermission.isGranted) {
-        throw CellTowerLookupException(
-          tr('اسمح بصلاحية الموقع أولاً.', 'Allow location permission first.'),
-        );
+      final phonePermission = await Permission.phone.status;
+      if (!mounted) return;
+      if (!locationPermission.isGranted || !phonePermission.isGranted) {
+        throw CellTowerLookupException(tr(
+          'يلزم السماح بصلاحيتي الموقع والهاتف لتأكيد الخلية.',
+          'Location and phone permission are required to confirm the serving cell.',
+        ));
       }
 
       final position = await Geolocator.getCurrentPosition(
@@ -2117,17 +2125,19 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
           timeLimit: Duration(seconds: 15),
         ),
       );
-      if (!isCurrent()) return;
+      if (!mounted) return;
       final userPosition = LatLng(position.latitude, position.longitude);
       if (mounted) {
         setState(() {
           currentPosition = userPosition;
-          lastGpsSampleAt = DateTime.now();
+          latestActualGpsPosition = userPosition;
+          latestActualGpsAt = DateTime.now();
+          lastGpsSampleAt = latestActualGpsAt;
         });
       }
 
       final apiKey = await _ensureCellDatabaseApiKey();
-      if (!isCurrent()) return;
+      if (!mounted) return;
       if (apiKey == null || apiKey.isEmpty) {
         if (mounted) {
           setState(() => towerLookupStatus = tr(
@@ -2138,11 +2148,26 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         return;
       }
 
-      // GPS/key setup can outlast a handover even when auto-refresh is off.
-      // Recheck the local radio identity without another network lookup.
+      // GPS/key setup can outlast a handover. Only a native timestamp-verified
+      // modem callback after setup can authorize the single external query.
       await _servingCellReadGate.refreshIdentity(_readLookupIdentity);
-      if (!isCurrent()) return;
+      if (!mounted) return;
+      final cell = latestCellSnapshot;
+      if (cell == null || !_towerCellGuard.hasIdentity) {
+        throw CellTowerLookupException(tr(
+          'لم تتأكد هوية الخلية الحالية.', 'Current serving cell is not confirmed.'));
+      }
+      final generation = _towerCellGuard.generation;
+      lookupGeneration = generation;
+      bool isCurrent() => mounted && _towerCellGuard.isCurrent(generation);
+      final confirmationInterval = Stopwatch()..start();
       final tower = await CellTowerLocator().lookup(apiKey: apiKey, cell: cell);
+      if (!isCurrent()) return;
+      // At most two modem refresh requests per explicit lookup. A small minimum
+      // spacing avoids a back-to-back burst; Android may still decline freshness.
+      final remaining = const Duration(seconds: 3) - confirmationInterval.elapsed;
+      if (remaining > Duration.zero) await Future<void>.delayed(remaining);
+      if (!isCurrent()) return;
       await _servingCellReadGate.refreshIdentity(_readLookupIdentity);
       if (!isCurrent()) return;
       if (tower == null) {
@@ -2155,7 +2180,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       }
 
       final towerPosition = LatLng(tower.latitude, tower.longitude);
-      final displayPosition = currentPosition ?? userPosition;
+      final displayPosition = latestActualGpsPosition ?? userPosition;
       final distance = approximateTowerDistance(displayPosition, towerPosition)!;
       if (!mounted) return;
       setState(() {
@@ -2229,9 +2254,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   List<Marker> buildHistoryMarkers() {
     final markers = <Marker>[];
     final seen = <String>{};
-    final currentKey = currentPosition == null
+    final currentKey = latestActualGpsPosition == null
         ? null
-        : '${currentPosition!.latitude.toStringAsFixed(4)},${currentPosition!.longitude.toStringAsFixed(4)}';
+        : '${latestActualGpsPosition!.latitude.toStringAsFixed(4)},${latestActualGpsPosition!.longitude.toStringAsFixed(4)}';
     for (final record in readingHistory) {
       final lat = record['latitude'];
       final lon = record['longitude'];
@@ -4260,11 +4285,11 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
               ),
             if (showDriveTest)
               PolylineLayer(polylines: buildDriveTestLines()),
-            if (currentPosition != null && connectedTowerPosition != null)
+            if (latestActualGpsPosition != null && connectedTowerPosition != null)
               PolylineLayer(
                 polylines: [
                   Polyline(
-                    points: [currentPosition!, connectedTowerPosition!],
+                    points: [latestActualGpsPosition!, connectedTowerPosition!],
                     color: accentColor,
                     strokeWidth: 4,
                   ),
@@ -4273,9 +4298,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
             MarkerLayer(
               markers: [
                 ...buildHistoryMarkers(),
-                if (currentPosition != null)
+                if (latestActualGpsPosition != null)
                   Marker(
-                    point: currentPosition!,
+                    point: latestActualGpsPosition!,
                     width: 46,
                     height: 46,
                     child: Icon(Icons.my_location, color: accentColor, size: 34),
@@ -4432,11 +4457,11 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
           child: FloatingActionButton(
             heroTag: 'map_current_location',
             onPressed: () async {
-              if (currentPosition != null) {
-                mapController.move(currentPosition!, 15);
+              if (latestActualGpsPosition != null) {
+                mapController.move(latestActualGpsPosition!, 15);
               } else {
                 await getSignal();
-                if (currentPosition != null) mapController.move(currentPosition!, 15);
+                if (latestActualGpsPosition != null) mapController.move(latestActualGpsPosition!, 15);
               }
             },
             child: const Icon(Icons.my_location),
