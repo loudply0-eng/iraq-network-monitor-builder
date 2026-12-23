@@ -1,4 +1,5 @@
 import java.util.Properties
+import java.nio.file.Files
 
 plugins {
     id("com.android.application")
@@ -7,6 +8,37 @@ plugins {
 
 val keystoreProperties = Properties()
 val keystorePropertiesFile = rootProject.file("key.properties")
+
+// Dedicated public read-only QA lane. Production signing remains the default.
+// The QA override is refused when any signing material is present in scope.
+val qaUnsignedRelease = System.getenv("MONITOR_QA_UNSIGNED_RELEASE") == "1"
+if (qaUnsignedRelease) {
+    val signerVariables = listOf(
+        "ANDROID_KEYSTORE_BASE64", "ANDROID_KEYSTORE_PASSWORD", "ANDROID_KEY_ALIAS",
+        "ANDROID_KEY_PASSWORD", "ANDROID_KEYSTORE_PATH", "ANDROID_KEYSTORE",
+        "CM_KEYSTORE_PATH", "CM_KEYSTORE_PASSWORD", "CM_KEY_ALIAS", "CM_KEY_PASSWORD",
+        "MONITOR_UPDATE_PRIVATE_KEY_PEM", "STORE_PASSWORD", "KEY_ALIAS",
+        "KEY_PASSWORD", "KEYSTORE_PASSWORD", "KEYSTORE_PATH"
+    )
+    val repositoryRoot = rootProject.projectDir.parentFile
+    val keyFilePresent = repositoryRoot.walkTopDown()
+        .onEnter { it.name != ".git" && !Files.isSymbolicLink(it.toPath()) }
+        .any {
+            val name = it.name.lowercase()
+            it.isFile && (
+                name in setOf("key.properties", "keystore.properties", "id_rsa", "id_ed25519") ||
+                    name.endsWith(".jks") || name.endsWith(".keystore") ||
+                    name.endsWith(".p12") || name.endsWith(".pfx") ||
+                    name.endsWith(".pkcs12") || name.endsWith(".pem") ||
+                    name.endsWith(".key")
+            )
+        }
+    if (signerVariables.any { System.getenv(it) != null } ||
+        keystorePropertiesFile.exists() || keyFilePresent
+    ) {
+        throw GradleException("Unsigned QA must not receive signing material")
+    }
+}
 
 if (keystorePropertiesFile.exists()) {
     keystorePropertiesFile.inputStream().use {
@@ -73,7 +105,7 @@ android {
 
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName("release")
+            signingConfig = if (qaUnsignedRelease) null else signingConfigs.getByName("release")
         }
     }
 }
