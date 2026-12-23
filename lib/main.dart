@@ -25,6 +25,8 @@ import 'services/udp_dns_diagnostics.dart';
 import 'services/internet_speed_test.dart';
 import 'services/signal_history_analytics.dart';
 import 'services/update_manifest_verifier.dart';
+import 'services/cell_tower_locator.dart';
+import 'services/registered_radio_readings.dart';
 
 class _UpdateSizeLimitException implements Exception {
   const _UpdateSizeLimitException();
@@ -604,6 +606,14 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   int? latestRsrp, latestRsrq, latestRssi, latestEnbId;
   double? latestSinr;
   String? latestBand;
+  Map<String, dynamic>? latestCellSnapshot;
+  List<RegisteredRadioReading> registeredRadioReadings = const [];
+  LatLng? connectedTowerPosition;
+  double? connectedTowerDistanceMeters;
+  int? connectedTowerRangeMeters;
+  int? connectedTowerSamples;
+  bool locatingConnectedTower = false;
+  String towerLookupStatus = '';
   List<Map<String, dynamic>> simCards = <Map<String, dynamic>>[];
   final List<double> sinrHistory = <double>[];
   bool scanningWifi = false;
@@ -813,6 +823,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       'network': data['networkType']?.toString() ?? '',
       'radioTech': data['radioTech']?.toString() ?? data['networkType']?.toString() ?? '',
       'cellId': data['cellId'],
+      'mcc': data['mcc'],
+      'mnc': data['mnc'],
       'pci': data['pci'],
       'tac': data['tac'],
       'enbId': data['enbId'],
@@ -1791,6 +1803,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       }
 
       final data = Map<String, dynamic>.from(raw);
+      final radios = parseRegisteredRadioReadings(data);
 
       List<Map<String, dynamic>> parsedNeighborCells = <Map<String, dynamic>>[];
       try {
@@ -1834,6 +1847,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
           latestRssi = null;
           latestEnbId = null;
           latestBand = null;
+          latestCellSnapshot = null;
+          registeredRadioReadings = const [];
           neighborCells = parsedNeighborCells;
           simCards = parsedSimCards;
           signalErrorMessage = tr('الشبكة الحالية: $networkLabel. الهاتف لم يزوّد التطبيق بخلية مسجّلة حالياً؛ لذلك لا يمكن عرض قياسات الخلية.', 'Current network: $networkLabel. The phone has not provided a registered cell, so cell measurements cannot be shown.');
@@ -1851,6 +1866,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
 
       if (!mounted) return;
       setState(() {
+        latestCellSnapshot = data;
+        registeredRadioReadings = radios;
         latestRsrp = rsrp;
         latestSinr = sinr;
         latestRsrq = rsrq;
@@ -1888,12 +1905,16 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         _ => tr('حدثت مشكلة أثناء جلب معلومات الشبكة. حاول مرة أخرى.', 'There was a problem reading network information. Please try again.'),
       };
       setState(() {
+        registeredRadioReadings = const [];
+        latestCellSnapshot = null;
         signalErrorMessage = message;
         signalUpdatedAt = tr('لم تكتمل القراءة', 'Reading incomplete');
       });
     } catch (_) {
       if (mounted) {
         setState(() {
+          registeredRadioReadings = const [];
+          latestCellSnapshot = null;
           signalErrorMessage = tr('تعذّر جلب معلومات الإشارة حالياً. حاول إعادة القراءة.', 'Signal information is unavailable. Please try again.');
           signalUpdatedAt = tr('لم تكتمل القراءة', 'Reading incomplete');
         });
@@ -1901,6 +1922,259 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     } finally {
       isReadingSignal = false;
     }
+  }
+
+
+  Future<String?> _ensureCellDatabaseApiKey({bool replaceExisting = false}) async {
+    try {
+      final existing = await platform.invokeMethod<String>('getCellDatabaseApiKey');
+      if (!replaceExisting && existing != null && existing.trim().isNotEmpty) return existing.trim();
+    } on PlatformException {
+      // Continue to the setup dialog and explain the storage limitation if saving fails.
+    }
+    if (!mounted) return null;
+
+    final controller = TextEditingController();
+    try {
+      final accepted = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text(tr('مفتاح قاعدة بيانات الأبراج', 'Cell database API key')),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(tr(
+                  'لإظهار موقع البرج والمسافة، نحتاج مفتاح OpenCelliD. أنشئ حساباً في موقع OpenCelliD وانسخ مفتاح API من لوحة حسابك.',
+                  'To show the cell position and distance, an OpenCelliD API key is required. Create an account and copy the API key from its dashboard.',
+                )),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: controller,
+                  obscureText: true,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  decoration: InputDecoration(
+                    labelText: tr('مفتاح API', 'API key'),
+                    border: const OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  tr(
+                    'يُحفظ المفتاح مشفراً داخل Android Keystore على جهازك، ويُرسل فقط إلى opencellid.org عند طلب تحديد البرج.',
+                    'The key is encrypted with Android Keystore on this device and sent only to opencellid.org when you request a cell lookup.',
+                  ),
+                  style: TextStyle(color: mutedTextColor, fontSize: 11),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: Text(tr('إلغاء', 'Cancel')),
+            ),
+            TextButton(
+              onPressed: () async {
+                try {
+                  await platform.invokeMethod<bool>(
+                    'setCellDatabaseApiKey',
+                    {'apiKey': controller.text.trim()},
+                  );
+                  if (dialogContext.mounted) Navigator.of(dialogContext).pop(true);
+                } catch (_) {
+                  if (dialogContext.mounted) {
+                    ScaffoldMessenger.of(dialogContext).showSnackBar(
+                      SnackBar(content: Text(tr(
+                        'تعذر حفظ المفتاح المشفر على هذا الجهاز.',
+                        'Could not securely save the API key on this device.',
+                      ))),
+                    );
+                  }
+                }
+              },
+              child: Text(tr('حفظ المفتاح', 'Save key')),
+            ),
+            TextButton(
+              onPressed: () async {
+                try {
+                  await platform.invokeMethod<bool>('openCellDatabaseRegistration');
+                } on PlatformException {
+                  // The registration URL is also shown in the setup instructions.
+                }
+              },
+              child: Text('OpenCelliD'),
+            ),
+          ],
+        ),
+      );
+      if (accepted != true) return null;
+      return await platform.invokeMethod<String>('getCellDatabaseApiKey');
+    } finally {
+      controller.dispose();
+    }
+  }
+
+
+  Future<void> _changeCellDatabaseApiKey() async {
+    try {
+      final replacement = await _ensureCellDatabaseApiKey(replaceExisting: true);
+      if (mounted && replacement != null && replacement.isNotEmpty) {
+        setState(() {
+          towerLookupStatus = tr('تم حفظ مفتاح OpenCelliD الجديد بشكل مشفر.', 'The new OpenCelliD key was saved securely.');
+        });
+      }
+    } on PlatformException {
+      if (mounted) {
+        setState(() {
+          towerLookupStatus = tr('تعذر تغيير مفتاح قاعدة الأبراج.', 'Could not change the cell database key.');
+        });
+      }
+    }
+  }
+
+  Future<void> _lookupConnectedTower() async {
+    if (locatingConnectedTower || !mounted) return;
+    setState(() {
+      locatingConnectedTower = true;
+      towerLookupStatus = tr(
+        'أقرأ الخلية المتصل بها وأحدد موقعك...',
+        'Reading the serving cell and your location...',
+      );
+    });
+    try {
+      if (latestCellSnapshot == null) {
+        await getSignal();
+      }
+      final cell = latestCellSnapshot;
+      if (cell == null || cell['cellAvailable'] != true) {
+        throw CellTowerLookupException(
+          tr(
+            'الهاتف لم يوفّر هوية برج مسجّل. أعد قراءة الإشارة وتأكد من صلاحيات الموقع والهاتف.',
+            'The phone did not provide a registered cell identity. Refresh signal data and check location and phone permissions.',
+          ),
+        );
+      }
+
+      final locationPermission = await Permission.locationWhenInUse.status;
+      if (!locationPermission.isGranted) {
+        throw CellTowerLookupException(
+          tr('اسمح بصلاحية الموقع أولاً.', 'Allow location permission first.'),
+        );
+      }
+
+      final position = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+          timeLimit: Duration(seconds: 15),
+        ),
+      );
+      final userPosition = LatLng(position.latitude, position.longitude);
+      if (mounted) {
+        setState(() {
+          currentPosition = userPosition;
+          lastGpsSampleAt = DateTime.now();
+        });
+      }
+
+      final apiKey = await _ensureCellDatabaseApiKey();
+      if (apiKey == null || apiKey.isEmpty) {
+        if (mounted) {
+          setState(() => towerLookupStatus = tr(
+            'تم إلغاء إعداد مفتاح قاعدة الأبراج.',
+            'Cell database setup was cancelled.',
+          ));
+        }
+        return;
+      }
+
+      final tower = await CellTowerLocator().lookup(apiKey: apiKey, cell: cell);
+      if (tower == null) {
+        throw CellTowerLookupException(
+          tr(
+            'لم نعثر على إحداثيات لهذه الخلية في قاعدة OpenCelliD. هذا لا يعني عدم وجود برج؛ قد تكون الخلية غير مسجلة في قاعدة البيانات.',
+            'OpenCelliD has no coordinates for this cell. The tower may exist but not yet be present in the community database.',
+          ),
+        );
+      }
+
+      final distance = Geolocator.distanceBetween(
+        userPosition.latitude,
+        userPosition.longitude,
+        tower.latitude,
+        tower.longitude,
+      );
+      final towerPosition = LatLng(tower.latitude, tower.longitude);
+      if (!mounted) return;
+      setState(() {
+        connectedTowerPosition = towerPosition;
+        connectedTowerDistanceMeters = distance;
+        connectedTowerRangeMeters = tower.rangeMeters;
+        connectedTowerSamples = tower.samples;
+        towerLookupStatus = tr(
+          'تم تحديد موقع الخلية من قاعدة OpenCelliD. الإحداثيات تقديرية؛ والدائرة تمثل هامش تقدير الموقع وليست مدى تغطية الشبكة.',
+          'Cell position found in OpenCelliD. Coordinates are estimates, and the circle shows location uncertainty, not radio coverage.',
+        );
+      });
+
+      final midpoint = LatLng(
+        (userPosition.latitude + towerPosition.latitude) / 2,
+        (userPosition.longitude + towerPosition.longitude) / 2,
+      );
+      final double zoom = distance < 700
+          ? 14.5
+          : distance < 2500
+              ? 13.0
+              : distance < 8000
+                  ? 11.0
+                  : 9.0;
+      mapController.move(midpoint, zoom);
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          towerLookupStatus = error is CellTowerLookupException
+              ? error.message
+              : tr('تعذر تحديد البرج: ' + error.toString(), 'Could not locate the cell: ' + error.toString());
+          connectedTowerPosition = null;
+          connectedTowerDistanceMeters = null;
+          connectedTowerRangeMeters = null;
+          connectedTowerSamples = null;
+        });
+      }
+    } finally {
+      if (mounted) setState(() => locatingConnectedTower = false);
+    }
+  }
+
+  Future<void> _showBandLockInfo() async {
+    final currentBand = latestBand?.trim().isNotEmpty == true
+        ? latestBand!
+        : tr('غير متاح حالياً', 'Not currently available');
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(tr('قفل نطاقات LTE / 5G', 'LTE / 5G band lock')),
+        content: Text(
+          tr(
+            'النطاق الحالي: ' + currentBand + '\n\nأندرويد لا يمنح التطبيقات العادية صلاحية إجبار المودم على B1 أو B3 أو B7 أو غيرها. القفل الحقيقي يحتاج صلاحية نظام MODIFY_PHONE_STATE أو امتيازات شركة الاتصالات، وقد يختلف حسب مودم الهاتف. لذلك لن أفعّل خياراً شكلياً قد يوهمك أن النطاق تثبّت.',
+            'Current band: ' + currentBand + '\n\nAndroid does not let ordinary apps force the modem to B1, B3, B7 or other bands. Real band locking requires the privileged MODIFY_PHONE_STATE permission or carrier privileges and depends on the phone modem. This app will not show a fake lock control.',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: Text(tr('إغلاق', 'Close')),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _formatTowerDistance(double meters) {
+    if (meters >= 1000) return (meters / 1000).toStringAsFixed(2) + ' كم';
+    return meters.round().toString() + ' متر';
   }
 
   List<Marker> buildHistoryMarkers() {
@@ -3678,6 +3952,39 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
               metric('RSSI', latestRssi, 'dBm', tr('قوة الاستقبال', 'Received signal')),
             ],
           ),
+          if (registeredRadioReadings.isNotEmpty)
+            Container(
+              margin: const EdgeInsets.only(top: 10),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: panelColor,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(tr('القراءات المسجلة من الهاتف', 'Registered radio readings'),
+                      style: TextStyle(color: primaryTextColor, fontWeight: FontWeight.w800)),
+                  Text(tr('قد لا يوفّر الهاتف قراءتين معاً. هذه ليست إثباتاً لتفعيل دمج الترددات.',
+                      'The phone may not expose both radios. These readings do not prove carrier aggregation.'),
+                      style: TextStyle(color: mutedTextColor, fontSize: 11)),
+                  for (final radio in registeredRadioReadings)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 10),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(radio.radio, style: TextStyle(color: accentColor, fontWeight: FontWeight.w800)),
+                          Text('RSRP: ${radio.rsrp ?? '—'} dBm · RSRQ: ${radio.rsrq ?? '—'} dB',
+                              style: TextStyle(color: primaryTextColor)),
+                          Text('SINR: ${radio.sinr ?? '—'} dB · Band: ${radio.band ?? '—'}',
+                              style: TextStyle(color: primaryTextColor)),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
           if (latestSinr == null)
             Container(
               margin: const EdgeInsets.only(top: 10),
@@ -3914,12 +4221,37 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                   TextSourceAttribution('Tiles © Esri'),
                 if (mapStyleIndex == 2)
                   TextSourceAttribution('© OpenTopoMap (CC-BY-SA)'),
+                if (connectedTowerPosition != null)
+                  TextSourceAttribution('Cell data © OpenCelliD (opencellid.org) · CC BY-SA 4.0'),
               ],
             ),
             if (showHeatmap)
               CircleLayer(circles: buildHeatmapCircles()),
+            if (connectedTowerPosition != null && connectedTowerRangeMeters != null && connectedTowerRangeMeters! > 0)
+              CircleLayer(
+                circles: [
+                  CircleMarker(
+                    point: connectedTowerPosition!,
+                    radius: connectedTowerRangeMeters!.toDouble(),
+                    useRadiusInMeter: true,
+                    color: Colors.redAccent.withValues(alpha: 0.10),
+                    borderColor: Colors.redAccent.withValues(alpha: 0.55),
+                    borderStrokeWidth: 1.5,
+                  ),
+                ],
+              ),
             if (showDriveTest)
               PolylineLayer(polylines: buildDriveTestLines()),
+            if (currentPosition != null && connectedTowerPosition != null)
+              PolylineLayer(
+                polylines: [
+                  Polyline(
+                    points: [currentPosition!, connectedTowerPosition!],
+                    color: accentColor,
+                    strokeWidth: 4,
+                  ),
+                ],
+              ),
             MarkerLayer(
               markers: [
                 ...buildHistoryMarkers(),
@@ -3929,6 +4261,24 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                     width: 46,
                     height: 46,
                     child: Icon(Icons.my_location, color: accentColor, size: 34),
+                  ),
+                if (connectedTowerPosition != null)
+                  Marker(
+                    point: connectedTowerPosition!,
+                    width: 52,
+                    height: 58,
+                    child: GestureDetector(
+                      onTap: () {
+                        final distance = connectedTowerDistanceMeters;
+                        if (distance == null) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text(
+                            tr('الخلية المتصلة · المسافة ', 'Connected cell · distance ') + _formatTowerDistance(distance),
+                          )),
+                        );
+                      },
+                      child: const Icon(Icons.cell_tower, color: Colors.redAccent, size: 40),
+                    ),
                   ),
               ],
             ),
@@ -3995,6 +4345,56 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                       ),
                     ],
                   ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: [
+                      FilledButton.icon(
+                        onPressed: locatingConnectedTower ? null : _lookupConnectedTower,
+                        icon: locatingConnectedTower
+                            ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                            : const Icon(Icons.cell_tower, size: 18),
+                        label: Text(tr('حدد البرج المتصل', 'Locate connected cell')),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: _showBandLockInfo,
+                        icon: const Icon(Icons.lock_outline, size: 18),
+                        label: Text(tr('قفل النطاقات', 'Band lock')),
+                      ),
+                      TextButton.icon(
+                        onPressed: _changeCellDatabaseApiKey,
+                        icon: const Icon(Icons.key, size: 17),
+                        label: Text(tr('تغيير مفتاح البرج', 'Change tower key')),
+                      ),
+                    ],
+                  ),
+                  if (connectedTowerPosition != null && connectedTowerDistanceMeters != null)
+                    Container(
+                      width: double.infinity,
+                      margin: const EdgeInsets.only(top: 8),
+                      padding: const EdgeInsets.all(9),
+                      decoration: BoxDecoration(
+                        color: subPanelColor,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        tr(
+                          'الخلية: ' + (latestCellSnapshot?['cellId']?.toString() ?? '—') + ' · النطاق: ' + (latestBand ?? '—') + '\nالمسافة التقريبية: ' + _formatTowerDistance(connectedTowerDistanceMeters!) + ' · هامش تقدير الموقع: ' + (connectedTowerRangeMeters?.toString() ?? '—') + ' م · عينات القاعدة: ' + (connectedTowerSamples?.toString() ?? '—'),
+                          'Cell: ' + (latestCellSnapshot?['cellId']?.toString() ?? '—') + ' · Band: ' + (latestBand ?? '—') + '\nEstimated distance: ' + _formatTowerDistance(connectedTowerDistanceMeters!) + ' · Location estimate margin: ' + (connectedTowerRangeMeters?.toString() ?? '—') + ' m · Samples: ' + (connectedTowerSamples?.toString() ?? '—'),
+                        ),
+                        style: TextStyle(color: primaryTextColor, fontSize: 11, height: 1.4),
+                      ),
+                    ),
+                  if (towerLookupStatus.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Text(
+                        towerLookupStatus,
+                        style: TextStyle(color: mutedTextColor, fontSize: 10, height: 1.35),
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
                   Text(
                     tr(
                       'الألوان: أخضر قوي • أصفر متوسط • أحمر ضعيف. يحتاج المسار إلى قراءات محفوظة مع GPS.',
