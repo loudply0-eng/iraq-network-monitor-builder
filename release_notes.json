@@ -1,13 +1,11 @@
 {
-  "latest_version": "1.0.39+42",
+  "latest_version": "1.0.41+44",
   "notes_ar": [
-    "إضافة فحص دوري لتحديثات التطبيق في الخلفية كل 6 ساعات باستخدام Android WorkManager، حتى عند إغلاق واجهة التطبيق.",
-    "إرسال إشعار من أندرويد عند توفر إصدار أحدث، مع فتح التطبيق عند الضغط على الإشعار لإكمال التنزيل والتثبيت.",
-    "التحقق من توقيع Ed25519 وهوية التطبيق ورابط التنزيل وبصمة SHA-256 قبل الإشعار، ومنع تكرار الإشعار للإصدار نفسه."
+    "تحديث قراءة الخلية فعلياً قبل طلب تحديد موقع البرج، وإعادة التحقق من الخلية قبل الاستعلام وبعده حتى لا تظهر نتيجة اتصال قديم عند تبدّل الخلية.",
+    "احتساب المسافة التقديرية من أحدث موقع GPS إلى موقع البرج المحفوظ، وتحديثها عند تحرك المستخدم دون تخمين موقع البرج."
   ],
   "notes_en": [
-    "Add a periodic background update check every 6 hours using Android WorkManager, including while the app interface is closed.",
-    "Show an Android system notification when a newer release is available; tapping it opens the app to continue the existing download and installation flow.",
-    "Verify the Ed25519 signature, app identity, download URL and SHA-256 metadata before notifying, and avoid duplicate notifications for the same version."
+    "Refresh the actual serving cell before manual tower lookup; recheck identity before and after the query to reject stale results after a handover.",
+    "Derive estimated tower distance from the latest GPS position and retained tower coordinates, so distance follows movement without guessing the tower position."
   ]
 }
