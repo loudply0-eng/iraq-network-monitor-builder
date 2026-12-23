@@ -627,7 +627,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   int selectedTab = 0;
   String? lastObservedCellId;
   String? lastObservedNetworkType;
-  int? lastObservedRsrp;
+  final rsrpAlertTracker = RsrpAlertTracker();
   DateTime? lastNetworkAlertAt;
   final TextEditingController channelInput = TextEditingController();
   final TextEditingController distanceInput = TextEditingController();
@@ -665,6 +665,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    AppPreferences.networkAlertsEnabled.addListener(rsrpAlertTracker.reset);
+    AppPreferences.networkAlertRsrpThreshold.addListener(rsrpAlertTracker.reset);
     _loadReadingHistory();
     if (AppPreferences.english.value) {
       cellData = 'Tap to read signal';
@@ -700,6 +702,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) rsrpAlertTracker.reset();
     if (state == AppLifecycleState.resumed && mounted) checkForUpdates();
   }
 
@@ -762,7 +765,6 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
             lastObservedCellId = latest['cellId']?.toString();
             lastObservedNetworkType = latest['network']?.toString() ??
                 latest['radioTech']?.toString();
-            lastObservedRsrp = (latest['rsrp'] as num?)?.toInt();
             cellData = _formatCellSummary(latest);
             signalUpdatedAt = _formatReadingTime(latest['time']);
             final savedNeighbors = latest['neighbors'];
@@ -1717,11 +1719,14 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       ));
     }
 
-    if (NetworkAlertRules.shouldNotifyForRsrpDrop(
-      previousRsrp: lastObservedRsrp,
+    final weakSignalAlert = rsrpAlertTracker.observe(
+      scope: RsrpAlertTracker.scopeForCell(data),
       currentRsrp: currentRsrp,
       thresholdDbm: AppPreferences.networkAlertRsrpThreshold.value,
-    )) {
+      enabled: AppPreferences.networkAlertsEnabled.value &&
+          WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed,
+    );
+    if (weakSignalAlert) {
       messages.add(tr(
         'تدهورت قوة الإشارة إلى $currentRsrp dBm.',
         'Signal dropped to $currentRsrp dBm.',
@@ -1741,7 +1746,6 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       lastObservedCellId = currentCellId;
     }
     if (networkType.isNotEmpty) lastObservedNetworkType = networkType;
-    if (currentRsrp != null) lastObservedRsrp = currentRsrp;
 
     if (messages.isEmpty || !AppPreferences.networkAlertsEnabled.value) return;
 
@@ -1751,6 +1755,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       return;
     }
     lastNetworkAlertAt = now;
+    if (weakSignalAlert) rsrpAlertTracker.markNotificationAttempted();
 
     try {
       final result = await platform.invokeMethod<String>(
@@ -1894,6 +1899,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         }, location: currentPosition);
       });
     } on PlatformException catch (e) {
+      rsrpAlertTracker.reset();
       if (!mounted) return;
       final message = switch (e.code) {
         'UNAVAILABLE' =>
@@ -1908,6 +1914,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         signalUpdatedAt = tr('لم تكتمل القراءة', 'Reading incomplete');
       });
     } catch (_) {
+      rsrpAlertTracker.reset();
       if (mounted) {
         setState(() {
           _observeTowerCell(null);
@@ -2507,6 +2514,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    AppPreferences.networkAlertsEnabled.removeListener(rsrpAlertTracker.reset);
+    AppPreferences.networkAlertRsrpThreshold.removeListener(rsrpAlertTracker.reset);
     signalTimer?.cancel();
     updateCheckTimer?.cancel();
     internetSpeedTestService?.cancel();
