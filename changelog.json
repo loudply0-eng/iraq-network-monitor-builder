@@ -1,6 +1,18 @@
 {
-  "latest_version": "1.0.43+46",
+  "latest_version": "1.0.44+47",
   "releases": [
+    {
+      "version": "1.0.44+47",
+      "date": "2026-12-23",
+      "notes_ar": [
+        "تحديث قياس GPS عند انتهاء صلاحية الموقع الفعلي، مع انتظار محدود عند تعذر القياس، وزر الموقع الحالي يعمل مستقلاً عن قراءة إشارة الهاتف.",
+        "في Android 7–9 لا يعتمد تحديد البرج على قراءة تجمع شرائح متعددة أو خلايا مسجلة ملتبسة؛ تُرفض النتيجة إن تعذر تأكيد شريحة البيانات والخلية المسجلة بوضوح."
+      ],
+      "notes_en": [
+        "Refresh GPS when the actual fix expires, with bounded retry backoff and an explicit current-location action independent of signal measurement.",
+        "On Android 7–9, reject ambiguous all-radio cell data unless a single active data subscription and a single registered LTE cell can be established."
+      ]
+    },
     {
       "version": "1.0.43+46",
       "date": "2026-12-23",

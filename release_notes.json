@@ -1,11 +1,11 @@
 {
-  "latest_version": "1.0.43+46",
+  "latest_version": "1.0.44+47",
   "notes_ar": [
-    "عرض هوية الخلية والنطاق من قراءة المودم المؤكدة نفسها، وعدم إسناد نطاق سابق لخلية مختلفة أو تخمين نطاق مفقود.",
-    "الحصول على موقع GPS حديث بعد إكمال إعداد مفتاح قاعدة الأبراج، وإعادة التحقق من حداثته قبل عرض المسافة؛ إخفاء المسافة والخط عند انتهاء صلاحية القراءة."
+    "تحديث قياس GPS عند انتهاء صلاحية الموقع الفعلي، مع انتظار محدود عند تعذر القياس، وزر الموقع الحالي يعمل مستقلاً عن قراءة إشارة الهاتف.",
+    "في Android 7–9 لا يعتمد تحديد البرج على قراءة تجمع شرائح متعددة أو خلايا مسجلة ملتبسة؛ تُرفض النتيجة إن تعذر تأكيد شريحة البيانات والخلية المسجلة بوضوح."
   ],
   "notes_en": [
-    "Display the cell identifier and band from the same immutable, generation-bound verified modem observation; never substitute a previous or unknown band.",
-    "Acquire current GPS only after the cell database key setup, recheck freshness before final confirmation, and hide the distance and line when the fix expires."
+    "Refresh GPS when the actual fix expires, with bounded retry backoff and an explicit current-location action independent of signal measurement.",
+    "On Android 7–9, reject ambiguous all-radio cell data unless a single active data subscription and a single registered LTE cell can be established."
   ]
 }

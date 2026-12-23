@@ -527,6 +527,13 @@ class MainActivity : FlutterActivity() {
         checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED &&
             checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED
 
+    private fun legacyActiveSubscriptionIds(): List<Int>? = try {
+        (getSystemService(Context.TELEPHONY_SUBSCRIPTION_SERVICE) as SubscriptionManager)
+            .activeSubscriptionInfoList?.map { it.subscriptionId }
+    } catch (_: Exception) {
+        null // An unavailable subscription list cannot establish provenance.
+    }
+
     /** Explicit lookup only; the ordinary signal monitor keeps its existing cached-reading behavior. */
     private fun requestFreshLookupCell(result: MethodChannel.Result) {
         if (cancelPendingFreshCell != null) {
@@ -540,6 +547,13 @@ class MainActivity : FlutterActivity() {
         val subscriptionId = activeDataSubscriptionId()
         if (subscriptionId < 0) {
             result.error("FRESH_CELL_UNAVAILABLE", "No active data subscription could be confirmed.", null)
+            return
+        }
+        val legacyLookup = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q
+        if (legacyLookup && !LegacyLookupProvenance.hasSingleActiveSubscription(
+                subscriptionId, legacyActiveSubscriptionIds())) {
+            result.error("FRESH_CELL_UNAVAILABLE",
+                "This Android version cannot confirm a serving cell across multiple or unknown subscriptions.", null)
             return
         }
         val base = getSystemService(Context.TELEPHONY_SERVICE) as TelephonyManager
@@ -572,6 +586,16 @@ class MainActivity : FlutterActivity() {
                     finish(request.fail(FreshCellRequest.Outcome.UNAVAILABLE))
                     return
                 }
+                // Android 7–9 allCellInfo is all-radio, even on a scoped manager.
+                // Reject unknown/changed subscription scope and multiple registered
+                // cells rather than assigning the first cell to the data SIM.
+                if (legacyLookup && !LegacyLookupProvenance.isUnambiguous(
+                        subscriptionId, legacyActiveSubscriptionIds(),
+                        cells.count { it.isRegistered },
+                        cells.count { it is CellInfoLte && it.isRegistered })) {
+                    finish(request.fail(FreshCellRequest.Outcome.UNAVAILABLE))
+                    return
+                }
                 // Use this callback's list directly, never call cached allCellInfo here.
                 val snapshot = cellSnapshot(manager, subscriptionId, cells)
                 val sample = if (snapshot["cellAvailable"] == true)
@@ -594,8 +618,9 @@ class MainActivity : FlutterActivity() {
                     }
                 })
             } else {
-                // API24–28 can refresh via allCellInfo, but its timestamp must still be
-                // newer than this request; never accept an older cached observation.
+                // API24–28 allCellInfo is all-radio, not scoped. Only accept a
+                // uniquely registered LTE cell with single-subscription provenance
+                // and a timestamp newer than this explicit request.
                 Thread {
                     try {
                         val cells = manager.allCellInfo.orEmpty()

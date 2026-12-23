@@ -42,4 +42,26 @@ fun main() {
     checkCase(null, accepted.complete(now, now, 7))
     checkCase(null, accepted.fail(T))
     println("Native exact FreshCellRequest: $tests actual Kotlin host cases PASS")
+    var legacyTests = 0
+    fun legacy(expected: Boolean, ids: List<Int>?, registered: Int, lte: Int, requested: Int = 7) {
+        check(LegacyLookupProvenance.isUnambiguous(requested, ids, registered, lte) == expected)
+        legacyTests++
+    }
+    legacy(true, listOf(7), 1, 1)
+    legacy(false, listOf(7, 8), 1, 1)
+    legacy(false, listOf(7, 8), 2, 2)
+    legacy(false, listOf(8), 1, 1)
+    legacy(false, null, 1, 1)
+    legacy(false, emptyList(), 1, 1)
+    legacy(false, listOf(7), 2, 2)
+    legacy(false, listOf(7), 2, 1)
+    legacy(false, listOf(7), 0, 0)
+    legacy(false, listOf(7), 1, 0)
+    legacy(false, listOf(7), 1, 2)
+    legacy(false, listOf(-1), 1, 1, -1)
+    legacy(false, listOf(7, 7), 1, 1)
+    check(LegacyLookupProvenance.hasSingleActiveSubscription(7, listOf(7)))
+    check(!LegacyLookupProvenance.hasSingleActiveSubscription(7, listOf(7, 8)))
+    println("Native exact LegacyLookupProvenance: ${legacyTests + 2} host cases PASS")
+
 }

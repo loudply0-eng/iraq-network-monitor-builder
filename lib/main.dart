@@ -31,6 +31,7 @@ import 'services/serving_cell_read_gate.dart';
 import 'services/verified_lookup_cell.dart';
 import 'services/tower_distance.dart';
 import 'services/tower_gps_freshness.dart';
+import 'services/gps_acquisition_policy.dart';
 
 class _UpdateSizeLimitException implements Exception {
   const _UpdateSizeLimitException();
@@ -614,6 +615,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   LatLng? get freshActualGpsPosition =>
       isTowerGpsFresh(latestActualGpsAt, DateTime.now()) ? latestActualGpsPosition : null;
   DateTime? lastGpsSampleAt;
+  final _gpsAcquisitionPolicy = GpsAcquisitionPolicy();
+  Future<bool>? _gpsReadInFlight;
+  bool _locatingMapGps = false;
   int? latestRsrp, latestRsrq, latestRssi, latestEnbId;
   double? latestSinr;
   String? latestBand;
@@ -825,35 +829,17 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     List<Map<String, dynamic>> neighbors,
     List<Map<String, dynamic>> sims,
   ) async {
-    double? latitude;
-    double? longitude;
-    final now = DateTime.now();
-    if (lastGpsSampleAt == null ||
-        now.difference(lastGpsSampleAt!) >= const Duration(minutes: 1)) {
-      try {
-        final position = await Geolocator.getCurrentPosition(
-          locationSettings: const LocationSettings(
-            accuracy: LocationAccuracy.low,
-            timeLimit: Duration(seconds: 8),
-          ),
-        );
-        if (!mounted) return;
-        if (!isTowerGpsFresh(position.timestamp, DateTime.now())) {
-          throw StateError('GPS fix is not current');
-        }
-        latitude = position.latitude;
-        longitude = position.longitude;
-        _recordActualGps(position);
-        lastGpsSampleAt = now;
-        mapController.move(currentPosition!, 14);
-      } catch (_) {
-        lastGpsSampleAt = now;
-        // Cell measurements remain useful when GPS is unavailable.
-      }
-    } else {
-      latitude = freshActualGpsPosition?.latitude;
-      longitude = freshActualGpsPosition?.longitude;
+    // Expiry of a current fix, not a fixed one-minute interval, determines
+    // whether another automatic acquisition is needed.
+    final previousFixAt = latestActualGpsAt;
+    await _acquireActualGps();
+    if (!mounted) return;
+    final fix = freshActualGpsPosition;
+    if (fix != null && latestActualGpsAt != previousFixAt) {
+      try { mapController.move(fix, 14); } catch (_) { /* Map not open. */ }
     }
+    final latitude = fix?.latitude;
+    final longitude = fix?.longitude;
 
     final record = <String, dynamic>{
       'time': DateTime.now().toIso8601String(),
@@ -2122,24 +2108,107 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     }
   }
 
+  Future<bool> _performGpsRead({
+    required LocationAccuracy accuracy,
+    required Duration timeout,
+  }) async {
+    try {
+      final position = await Geolocator.getCurrentPosition(
+        locationSettings: LocationSettings(accuracy: accuracy, timeLimit: timeout),
+      );
+      if (!mounted) return false;
+      if (!isTowerGpsFresh(position.timestamp, DateTime.now())) {
+        throw StateError('GPS fix is not current');
+      }
+      setState(() => _recordActualGps(position));
+      _gpsAcquisitionPolicy.recordSuccess();
+      return freshActualGpsPosition != null;
+    } catch (_) {
+      _gpsAcquisitionPolicy.recordFailure(DateTime.now());
+      return false;
+    }
+  }
+
+  Future<bool> _acquireActualGps({
+    bool explicit = false,
+    bool requireNew = false,
+    LocationAccuracy accuracy = LocationAccuracy.low,
+    Duration timeout = const Duration(seconds: 8),
+  }) async {
+    if (!mounted) return false;
+    if (!requireNew && freshActualGpsPosition != null) return true;
+    final active = _gpsReadInFlight;
+    if (active != null) {
+      final okay = await active;
+      if (identical(_gpsReadInFlight, active)) _gpsReadInFlight = null;
+      if (!mounted) return false;
+      if (!requireNew && okay && freshActualGpsPosition != null) return true;
+      if (!requireNew && !explicit) return false;
+      // Tower lookup requires a fix acquired after key setup, not an older
+      // in-flight signal sample. The existing flight is never duplicated.
+      return _acquireActualGps(explicit: explicit, requireNew: requireNew,
+          accuracy: accuracy, timeout: timeout);
+    }
+    if (!_gpsAcquisitionPolicy.shouldRead(latestActualGpsAt, DateTime.now(),
+          explicit: explicit)) return false;
+    lastGpsSampleAt = DateTime.now();
+    final future = _performGpsRead(accuracy: accuracy, timeout: timeout);
+    _gpsReadInFlight = future;
+    try {
+      return await future;
+    } finally {
+      if (identical(_gpsReadInFlight, future)) _gpsReadInFlight = null;
+    }
+  }
+
   Future<void> _captureLookupGps() async {
-    final position = await Geolocator.getCurrentPosition(
-      locationSettings: const LocationSettings(
-        accuracy: LocationAccuracy.high,
-        timeLimit: Duration(seconds: 15),
-      ),
+    final okay = await _acquireActualGps(
+      explicit: true, requireNew: true,
+      accuracy: LocationAccuracy.high,
+      timeout: const Duration(seconds: 15),
     );
     if (!mounted) return;
-    if (!isTowerGpsFresh(position.timestamp, DateTime.now())) {
+    if (!okay || freshActualGpsPosition == null) {
       throw CellTowerLookupException(tr(
         'لم يتوفر موقع GPS حديث. أعد المحاولة.',
         'A current GPS fix was not available. Try again.',
       ));
     }
-    setState(() {
-      _recordActualGps(position);
-      lastGpsSampleAt = DateTime.now();
-    });
+  }
+
+  Future<void> _locateCurrentMapPosition() async {
+    if (_locatingMapGps || !mounted) return;
+    setState(() => _locatingMapGps = true);
+    try {
+      if (freshActualGpsPosition == null) {
+        var permission = await Permission.locationWhenInUse.status;
+        if (!permission.isGranted) permission = await Permission.locationWhenInUse.request();
+        if (!mounted) return;
+        if (permission.isGranted) {
+          // User explicitly requested location: bypass only the automatic retry
+          // backoff and do not depend on a separate cellular signal read.
+          await _acquireActualGps(explicit: true, accuracy: LocationAccuracy.high,
+              timeout: const Duration(seconds: 15));
+        }
+      }
+      if (!mounted) return;
+      final fix = freshActualGpsPosition;
+      if (fix != null) {
+        mapController.move(fix, 15);
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(
+          tr('لم يتوفر موقع GPS حديث.', 'A current GPS fix is unavailable.'),
+        )));
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(
+          tr('لم يتوفر موقع GPS حديث.', 'A current GPS fix is unavailable.'),
+        )));
+      }
+    } finally {
+      if (mounted) setState(() => _locatingMapGps = false);
+    }
   }
 
   Future<void> _lookupConnectedTower() async {
@@ -4512,18 +4581,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
           right: 16,
           child: FloatingActionButton(
             heroTag: 'map_current_location',
-            onPressed: () async {
-              if (freshActualGpsPosition == null) await getSignal();
-              if (!mounted) return;
-              final fix = freshActualGpsPosition;
-              if (fix != null) {
-                mapController.move(fix, 15);
-              } else {
-                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(
-                  tr('لم يتوفر موقع GPS حديث.', 'A current GPS fix is unavailable.'),
-                )));
-              }
-            },
+            onPressed: _locatingMapGps ? null : _locateCurrentMapPosition,
             child: const Icon(Icons.my_location),
           ),
         ),
