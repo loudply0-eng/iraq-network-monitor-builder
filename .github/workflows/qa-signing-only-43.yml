@@ -1,13 +1,10 @@
 name: Monitor exact QA43 signing only (no publication)
 
 on:
-  workflow_dispatch:
-    inputs:
-      sign_exact_qa43:
-        description: 'Sign exact QA43 artifact only; no release or OTA publication'
-        required: true
-        type: boolean
-        default: false
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/qa-signing-only-43.yml'
 
 permissions:
   contents: read
@@ -21,11 +18,12 @@ jobs:
   sign-exact-qa:
     # Original Builder has repository-level secrets, no Environments.
     # Preserve its protected-trust requirement: never sign on an unprotected branch.
-    if: github.repository == 'loudply0-eng/iraq-network-monitor-builder' && github.repository_id == '1466204752' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected == true && inputs.sign_exact_qa43 == true
+    if: github.repository == 'loudply0-eng/iraq-network-monitor-builder' && github.repository_id == '1466204752' && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.ref_protected == true && github.event.before == '9d4a869bd78a3820a03e6b2bf7f5ace20ddbd42b' && github.event.after == github.sha && github.run_attempt == 1
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
       MAIN_BASE: 516bb0fe01264688f16d59a303161f64d983d8f7
+      ARM_BASE: 9d4a869bd78a3820a03e6b2bf7f5ace20ddbd42b
       QA_PARENT: 85031be68e0f850fb6978136a3eeb4619738c635
       QA_RUN: '51244277577'
       QA_ARTIFACT: '17625614468'
@@ -53,7 +51,18 @@ jobs:
           set -Eeuo pipefail
           test "$GITHUB_REF_PROTECTED" = "true"
           test "$GITHUB_REF" = "refs/heads/main"
-          test "$GITHUB_EVENT_NAME" = "workflow_dispatch"
+          test "$GITHUB_EVENT_NAME" = "push"
+          test "$GITHUB_RUN_ATTEMPT" = "1"
+          python3 - <<'PY'
+          import json,os
+          with open(os.environ['GITHUB_EVENT_PATH']) as f: e=json.load(f)
+          assert e['ref']=='refs/heads/main' and e['before']==os.environ['ARM_BASE'] and e['after']==os.environ['GITHUB_SHA']
+          assert not e['forced'] and not e['created'] and not e['deleted']
+          assert e['repository']['id']==int(os.environ['QA_REPO_ID'])
+          PY
+          test "$(git rev-parse HEAD^1)" = "$ARM_BASE"
+          test "$(git diff --name-status "$ARM_BASE" HEAD)" = "$(printf 'M\t.github/workflows/qa-signing-only-43.yml')"
+          git diff --check "$ARM_BASE" HEAD
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test -z "$(git status --porcelain)"
           git merge-base --is-ancestor "$MAIN_BASE" HEAD
@@ -65,7 +74,9 @@ jobs:
           # Exact hardened workflow from the QA43 public source removes old automatic publication.
           test "$(git hash-object .github/workflows/build.yml)" = 5633f02e69433400c3910804080ea3f116142bde
           printf '%s  %s\n' "$GATE_SHA" .github/qa/monitor43_signing_gate.py | sha256sum -c -
-          gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq '.protected' | grep -Fx true
+          gh api "repos/$GITHUB_REPOSITORY/branches/main" | python3 -c 'import json,os,sys; b=json.load(sys.stdin); assert b["protected"] is True and b["commit"]["sha"]==os.environ["GITHUB_SHA"]'
+          gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" | python3 -c 'import json,os,sys; prs=json.load(sys.stdin); assert any(p.get("merged_at") and p.get("merge_commit_sha")==os.environ["GITHUB_SHA"] and p["base"]["ref"]=="main" and p["base"]["repo"]["id"]==int(os.environ["QA_REPO_ID"]) and p["head"]["repo"]["id"]==int(os.environ["QA_REPO_ID"]) for p in prs), "protected-main one-time push must be a normal merged same-repository PR"'
+
 
       - name: Set up original Java 17
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
