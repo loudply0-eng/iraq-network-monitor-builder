@@ -109,6 +109,16 @@ jobs:
           printf '%s\n' "$UPDATE_SFTP_PRIVATE_KEY" > deploy-key
           printf '%s\n' "$UPDATE_SFTP_KNOWN_HOSTS" > known-hosts
           chmod 600 deploy-key known-hosts
+          # These are the original PUBLIC HTTPS payloads, never credentials.
+          # SFTP remote creation inherits local file permissions; umask077
+          # must not accidentally make the live web routes inaccessible.
+          chmod 0644 'Iraq-Net-Monitor-1.0.40+43-SIGNED-QA.apk' release_notes.json changelog.json legacy-new.json candidate-version.json candidate-version.json.sig old-version.sig
+          for f in 'Iraq-Net-Monitor-1.0.40+43-SIGNED-QA.apk' release_notes.json changelog.json legacy-new.json candidate-version.json candidate-version.json.sig old-version.sig; do
+            test "$(stat -c '%a' "$f")" = 644
+          done
+          test "$(stat -c '%a' deploy-key)" = 600
+          test "$(stat -c '%a' known-hosts)" = 600
+          test "$(stat -c '%a' "$MONITOR_W")" = 700
           trap 'rm -f deploy-key known-hosts' EXIT
           ssh-keygen -lf known-hosts >/dev/null
           sftp_batch(){ sftp -b "$1" -P "$UPDATE_SFTP_PORT" -i "$MONITOR_W/deploy-key" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$MONITOR_W/known-hosts" -o ConnectTimeout=20 "$UPDATE_SFTP_USER@$UPDATE_SFTP_HOST"; }
@@ -160,12 +170,20 @@ jobs:
           put candidate-version.json "$M/$T.version"
           put candidate-version.json.sig "$M/$T.sig"
           put old-version.sig "$M/$T.rollback-sig"
+          chmod 0644 "$R/$T.notes"
+          chmod 0644 "$M/$T.notes"
+          chmod 0644 "$R/$T.changelog"
+          chmod 0644 "$M/$T.changelog"
+          chmod 0644 "$R/$T.version"
+          chmod 0644 "$M/$T.version"
+          chmod 0644 "$M/$T.sig"
+          chmod 0644 "$M/$T.rollback-sig"
           EOF
           if [ "$root_state" = absent ]; then
-            printf 'put %s "%s"\nrename "%s" "%s"\n' Iraq-Net-Monitor-1.0.40+43-SIGNED-QA.apk "$R/$T.apk" "$R/$T.apk" "$R/$N" >> stage.sftp
+            printf 'put %s "%s"\nchmod 0644 "%s"\nrename "%s" "%s"\n' Iraq-Net-Monitor-1.0.40+43-SIGNED-QA.apk "$R/$T.apk" "$R/$T.apk" "$R/$T.apk" "$R/$N" >> stage.sftp
           fi
           if [ "$modern_state" = absent ]; then
-            printf 'put %s "%s"\nrename "%s" "%s"\n' Iraq-Net-Monitor-1.0.40+43-SIGNED-QA.apk "$M/$T.apk" "$M/$T.apk" "$M/$N" >> stage.sftp
+            printf 'put %s "%s"\nchmod 0644 "%s"\nrename "%s" "%s"\n' Iraq-Net-Monitor-1.0.40+43-SIGNED-QA.apk "$M/$T.apk" "$M/$T.apk" "$M/$T.apk" "$M/$N" >> stage.sftp
           fi
           sftp_batch stage.sftp
           fetch "$N" root-verified.apk 180
