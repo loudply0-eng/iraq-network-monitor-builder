@@ -1,13 +1,11 @@
 {
-  "latest_version": "1.0.39+42",
+  "latest_version": "1.0.42+45",
   "notes_ar": [
-    "إضافة فحص دوري لتحديثات التطبيق في الخلفية كل 6 ساعات باستخدام Android WorkManager، حتى عند إغلاق واجهة التطبيق.",
-    "إرسال إشعار من أندرويد عند توفر إصدار أحدث، مع فتح التطبيق عند الضغط على الإشعار لإكمال التنزيل والتثبيت.",
-    "التحقق من توقيع Ed25519 وهوية التطبيق ورابط التنزيل وبصمة SHA-256 قبل الإشعار، ومنع تكرار الإشعار للإصدار نفسه."
+    "طلب قراءة حديثة من المودم عند تحديد موقع البرج والتحقق من وقت القياس وشريحة البيانات قبل الاستعلام وبعده؛ إذا قيّد أندرويد التحديث لا يعرض التطبيق نتيجة غير مؤكدة.",
+    "فصل موقع GPS الفعلي عن التركيز على قراءة محفوظة بالخريطة، لتبقى المسافة والخط إلى البرج مرتبطين بالموقع الفعلي."
   ],
   "notes_en": [
-    "Add a periodic background update check every 6 hours using Android WorkManager, including while the app interface is closed.",
-    "Show an Android system notification when a newer release is available; tapping it opens the app to continue the existing download and installation flow.",
-    "Verify the Ed25519 signature, app identity, download URL and SHA-256 metadata before notifying, and avoid duplicate notifications for the same version."
+    "Use an explicit timestamp-verified modem sample for manual cell location before and after lookup; reject stale, unavailable or rate-limited radio data instead of displaying an unconfirmed connected tower.",
+    "Separate the actual GPS fix from historical map focus so connected-tower distance and the map line use the live GPS position."
   ]
 }
