@@ -48,6 +48,7 @@ void main() {
             'tac': 123,
             'cellId': 1,
             'subscriptionId': 7,
+            'sampleAgeMillis': 0,
             'rsrp': -90,
             'rsrq': -10,
             'sinr': 10.0,

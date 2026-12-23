@@ -1,11 +1,13 @@
 {
-  "latest_version": "1.0.44+47",
+  "latest_version": "1.0.45+48",
   "notes_ar": [
-    "تحديث قياس GPS عند انتهاء صلاحية الموقع الفعلي، مع انتظار محدود عند تعذر القياس، وزر الموقع الحالي يعمل مستقلاً عن قراءة إشارة الهاتف.",
-    "في Android 7–9 لا يعتمد تحديد البرج على قراءة تجمع شرائح متعددة أو خلايا مسجلة ملتبسة؛ تُرفض النتيجة إن تعذر تأكيد شريحة البيانات والخلية المسجلة بوضوح."
+    "تمييز قراءة المودم المشتركة بين الشرائح عن قياس شريحة البيانات المؤكد، وعدم إلغاء البرج المؤكد بسبب قراءة شريحة أخرى.",
+    "تجنب نسبة بيانات مخزنة قبل تبديل الشريحة إلى الشريحة الجديدة، والاحتفاظ بسجل القياسات دون ربطها بموقع GPS إذا كان وقت القياس غير مؤكد أو منتهياً.",
+    "في Android 7–10 يشترط تحديد شريحة بيانات وحيدة عندما لا يوفر النظام معرّف شريحة البيانات الفعلية، دون ادعاء قفل النطاقات."
   ],
   "notes_en": [
-    "Refresh GPS when the actual fix expires, with bounded retry backoff and an explicit current-location action independent of signal measurement.",
-    "On Android 7–9, reject ambiguous all-radio cell data unless a single active data subscription and a single registered LTE cell can be established."
+    "Distinguish all-radio cached samples from confirmed data-SIM measurements without invalidating the last confirmed tower on an unrelated SIM observation.",
+    "Reject pre-SIM-switch cached attribution and retain measurement history without a GPS pairing when the modem sample age is unknown or expired.",
+    "On Android 7–10 require unique data-SIM provenance where active-data subscription identification is unavailable; no band-lock claim."
   ]
 }

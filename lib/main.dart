@@ -624,6 +624,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   final _towerCellGuard = ServingCellLookupGuard();
   Map<String, dynamic>? latestCellSnapshot;
   VerifiedLookupObservation? _lastVerifiedLookupObservation;
+  int? _lastTowerObservationSubscription;
+  int? _lastTowerObservationNanos;
+  bool _ordinaryTowerScopeUnconfirmed = false;
   Map<String, dynamic>? connectedTowerVerifiedSnapshot;
   LatLng? connectedTowerPosition;
   double? get connectedTowerDistanceMeters =>
@@ -643,6 +646,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   List<Map<String, dynamic>> neighborCells = <Map<String, dynamic>>[];
   String signalUpdatedAt = 'لم تُقرأ الإشارة بعد';
   int selectedTab = 0;
+  int? _lastAlertSubscription;
+  int? _lastAlertSampleNanos;
   String? lastObservedCellId;
   String? lastObservedNetworkType;
   final rsrpAlertTracker = RsrpAlertTracker();
@@ -756,8 +761,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
               ? (readingHistory.first['rssi'] as num?)?.toInt() : null;
           latestEnbId = readingHistory.isNotEmpty
               ? (readingHistory.first['enbId'] as num?)?.toInt() : null;
-          latestBand = readingHistory.isNotEmpty
-              ? readingHistory.first['band']?.toString() : null;
+          latestBand = null; // Neither restored history nor stale readings are a current band.
           latestRsrq = readingHistory.isNotEmpty
               ? (readingHistory.first['rsrq'] as num?)?.toInt() : null;
           latestSinr = readingHistory.isNotEmpty
@@ -780,9 +784,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                 .take(30));
           if (readingHistory.isNotEmpty) {
             final latest = readingHistory.first;
-            lastObservedCellId = latest['cellId']?.toString();
-            lastObservedNetworkType = latest['network']?.toString() ??
-                latest['radioTech']?.toString();
+            // Historical records never initialize a live handover alert baseline.
+            lastObservedCellId = null;
+            lastObservedNetworkType = null;
             cellData = _formatCellSummary(latest);
             signalUpdatedAt = _formatReadingTime(latest['time']);
             final savedNeighbors = latest['neighbors'];
@@ -828,6 +832,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     double? sinr,
     List<Map<String, dynamic>> neighbors,
     List<Map<String, dynamic>> sims,
+    DateTime sampleReceivedAt,
   ) async {
     // Expiry of a current fix, not a fixed one-minute interval, determines
     // whether another automatic acquisition is needed.
@@ -838,11 +843,25 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     if (fix != null && latestActualGpsAt != previousFixAt) {
       try { mapController.move(fix, 14); } catch (_) { /* Map not open. */ }
     }
-    final latitude = fix?.latitude;
-    final longitude = fix?.longitude;
+    // Cached modem values and GPS are independent clocks. An unknown or
+    // expired radio sample must not be placed on a newly acquired GPS fix.
+    final sampleAge = data['sampleAgeMillis'];
+    final sampleAt = sampleAge is int && sampleAge >= 0 && sampleAge <= 30000
+        ? sampleReceivedAt.subtract(Duration(milliseconds: sampleAge)) : null;
+    final gpsAt = latestActualGpsAt;
+    final hasPairedFix = fix != null && sampleAt != null && gpsAt != null &&
+        isTowerGpsFresh(sampleAt, DateTime.now()) &&
+        gpsAt.difference(sampleAt).abs() <= towerGpsMaximumAge;
+    final latitude = hasPairedFix ? fix.latitude : null;
+    final longitude = hasPairedFix ? fix.longitude : null;
 
     final record = <String, dynamic>{
       'time': DateTime.now().toIso8601String(),
+      'dataSubscriptionVerified': data['dataSubscriptionVerified'] == true,
+      'subscriptionId': data['dataSubscriptionVerified'] == true ? data['subscriptionId'] : null,
+      'sampleAgeMillis': data['sampleAgeMillis'],
+      'sampleTime': sampleAt?.toIso8601String(),
+      'gpsTime': hasPairedFix ? gpsAt.toIso8601String() : null,
       'carrier': data['carrier']?.toString() ?? '',
       'network': data['networkType']?.toString() ?? '',
       'radioTech': data['radioTech']?.toString() ?? data['networkType']?.toString() ?? '',
@@ -948,7 +967,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                               title: Text('${item['carrier'] ?? '—'} · $radio',
                                   style: const TextStyle(color: Colors.white)),
                               subtitle: Text(
-                                '${_formatReadingTime(item['time'])}\n$cellLabel: ${item['cellId'] ?? '—'} · PCI: ${item['pci'] ?? '—'} · $channelLabel: $channel\n$signalLabel: ${item['rsrp'] ?? '—'} dBm · GPS: $coords',
+                                '${_formatReadingTime(item['time'])}\n$cellLabel: ${item['cellId'] ?? '—'} · PCI: ${item['pci'] ?? '—'} · $channelLabel: $channel\n$signalLabel: ${item['rsrp'] ?? '—'} dBm · GPS: $coords\n${item['dataSubscriptionVerified'] == true ? tr('شريحة البيانات مؤكدة عند القراءة', 'Data SIM verified at reading') : tr('شريحة القراءة غير مؤكدة', 'Reading SIM unverified')}',
                                 style: const TextStyle(color: Colors.white70, fontSize: 11),
                               ),
                               isThreeLine: true,
@@ -1709,6 +1728,10 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       "${tr('الشركة', 'Carrier')}: ${data['carrier'] ?? tr('غير معروفة', 'Unknown')}",
       "${tr('الشبكة', 'Network')}: ${data['network'] ?? data['networkType'] ?? tr('غير معروفة', 'Unknown')}",
       'Radio: ${radio.isEmpty ? '—' : radio}',
+      if (data['dataSubscriptionVerified'] != true)
+        tr('القياس غير منسوب لشريحة بيانات مؤكدة', 'Measurement is not attributed to a verified data SIM'),
+      if (data['sampleAgeMillis'] == null)
+        tr('وقت قياس المودم غير مؤكد أو انتهت صلاحيته', 'Modem sample time is unknown or expired'),
       '${isNr ? 'NCI' : 'Cell ID'}: ${data['cellId'] ?? '—'}',
       'PCI: ${data['pci'] ?? '—'}',
       'TAC: ${data['tac'] ?? '—'}',
@@ -1726,6 +1749,26 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     Map<String, dynamic> data,
     int? currentRsrp,
   ) async {
+    final sub = data['subscriptionId'];
+    final sample = data['sampleTimestampNanos'];
+    if (data['dataSubscriptionVerified'] != true || sub is! int || sub < 0 ||
+        sample is! int || sample <= 0) {
+      rsrpAlertTracker.reset();
+      lastObservedCellId = null;
+      lastObservedNetworkType = null;
+      _lastAlertSubscription = null;
+      _lastAlertSampleNanos = null;
+      return;
+    }
+    if (_lastAlertSubscription != sub) {
+      rsrpAlertTracker.reset();
+      lastObservedCellId = null;
+      lastObservedNetworkType = null;
+      _lastAlertSubscription = sub;
+      _lastAlertSampleNanos = null;
+    }
+    if (_lastAlertSampleNanos != null && sample <= _lastAlertSampleNanos!) return;
+    _lastAlertSampleNanos = sample;
     final currentCellId = data['cellId']?.toString();
     final networkType = data['networkType']?.toString() ??
         data['radioTech']?.toString() ?? '';
@@ -1833,8 +1876,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       }
 
       final data = Map<String, dynamic>.from(raw);
+      final sampleReceivedAt = DateTime.now();
       if (!mounted) return;
-      setState(() => _observeTowerCell(data['cellAvailable'] == true ? data : null));
+      setState(() => _observeOrdinaryTowerCell(data));
 
       List<Map<String, dynamic>> parsedNeighborCells = <Map<String, dynamic>>[];
       try {
@@ -1878,7 +1922,6 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
           latestRssi = null;
           latestEnbId = null;
           latestBand = null;
-          _observeTowerCell(null);
           neighborCells = parsedNeighborCells;
           simCards = parsedSimCards;
           signalErrorMessage = tr('الشبكة الحالية: $networkLabel. الهاتف لم يزوّد التطبيق بخلية مسجّلة حالياً؛ لذلك لا يمكن عرض قياسات الخلية.', 'Current network: $networkLabel. The phone has not provided a registered cell, so cell measurements cannot be shown.');
@@ -1892,7 +1935,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       final rsrp = (data['rsrp'] as num?)?.toInt();
       final sinr = (data['sinr'] as num?)?.toDouble();
       final rsrq = (data['rsrq'] as num?)?.toInt();
-      await _saveSignalReading(data, rsrp, rsrq, sinr, parsedNeighborCells, parsedSimCards);
+      await _saveSignalReading(data, rsrp, rsrq, sinr, parsedNeighborCells, parsedSimCards, sampleReceivedAt);
 
       if (!mounted) return;
       setState(() {
@@ -1901,7 +1944,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         latestRsrq = rsrq;
         latestRssi = (data['rssi'] as num?)?.toInt();
         latestEnbId = (data['enbId'] as num?)?.toInt();
-        latestBand = data['band']?.toString();
+        latestBand = data['dataSubscriptionVerified'] == true ? data['band']?.toString() : null;
         neighborCells = parsedNeighborCells;
         simCards = parsedSimCards;
 
@@ -1935,6 +1978,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       };
       setState(() {
         _observeTowerCell(null);
+        latestBand = null;
         signalErrorMessage = message;
         signalUpdatedAt = tr('لم تكتمل القراءة', 'Reading incomplete');
       });
@@ -1943,6 +1987,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       if (mounted) {
         setState(() {
           _observeTowerCell(null);
+          latestBand = null;
           signalErrorMessage = tr('تعذّر جلب معلومات الإشارة حالياً. حاول إعادة القراءة.', 'Signal information is unavailable. Please try again.');
           signalUpdatedAt = tr('لم تكتمل القراءة', 'Reading incomplete');
         });
@@ -2063,10 +2108,40 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     }
   }
 
+  // A global cached list can show other SIMs or a sample older than the last
+  // scoped callback. It cannot establish a handover or cancel an in-flight query.
+  void _observeOrdinaryTowerCell(Map<String, dynamic> data) {
+    final active = data['activeDataSubscriptionId'];
+    if (active is int && active >= 0 && _lastTowerObservationSubscription != null &&
+        active != _lastTowerObservationSubscription) {
+      _observeTowerCell(null);
+      _lastTowerObservationSubscription = active;
+      _lastTowerObservationNanos = null;
+    }
+    final timestamp = data['sampleTimestampNanos'];
+    final age = data['sampleAgeMillis'];
+    final trusted = data['dataSubscriptionVerified'] == true &&
+        data['cellAvailable'] == true && active is int && active >= 0 &&
+        data['subscriptionId'] == active && timestamp is int && timestamp > 0 &&
+        age is int && age >= 0 && age <= 30000 &&
+        (_lastTowerObservationNanos == null || timestamp >= _lastTowerObservationNanos!);
+    _ordinaryTowerScopeUnconfirmed = !trusted;
+    if (!trusted) {
+      if (!_towerCellGuard.hasIdentity) latestCellSnapshot = null;
+      return;
+    }
+    _observeTowerCell(data);
+  }
+
   // Called inside setState. Measurements for a different serving cell must
   // never be displayed using the current cell's identity.
   void _observeTowerCell(Map<String, dynamic>? cell) {
     latestCellSnapshot = cell;
+    final sub = cell?['subscriptionId'];
+    final sample = cell?['sampleTimestampNanos'];
+    _lastTowerObservationSubscription = sub is int && sub >= 0 ? sub : null;
+    _lastTowerObservationNanos = sample is int && sample > 0 ? sample : null;
+    if (cell?['freshnessVerified'] == true) _ordinaryTowerScopeUnconfirmed = false;
     if (!_towerCellGuard.observe(cell)) return;
     _lastVerifiedLookupObservation = null;
     final hadTower = connectedTowerPosition != null || locatingConnectedTower;
@@ -2513,7 +2588,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                   ]),
                   const SizedBox(height: 6),
                   Text(
-                    'Cell: $cellId  •  Band: $band',
+                    sim['dataSubscriptionVerified'] == true ? 'Cell: $cellId  •  Band: $band' : tr('قياس الخلية غير مؤكد لهذه الشريحة', 'No verified cell measurement for this SIM'),
                     style: TextStyle(color: mutedTextColor, fontSize: 11),
                   ),
                   Text(
@@ -2552,7 +2627,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
               const SizedBox(width: 9),
               Expanded(
                 child: Text(
-                  tr('الخلايا القريبة', 'Nearby cells'),
+                  tr('الخلايا القريبة (كل الشرائح)', 'Nearby cells (all SIMs)'),
                   style: TextStyle(color: primaryTextColor, fontWeight: FontWeight.w800),
                 ),
               ),
@@ -4441,7 +4516,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                         if (distance == null) return;
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(content: Text(
-                            tr('الخلية المتصلة · المسافة ', 'Connected cell · distance ') + _formatTowerDistance(distance),
+                            tr('آخر خلية مؤكدة · المسافة ', 'Last verified cell · distance ') + _formatTowerDistance(distance),
                           )),
                         );
                       },
@@ -4548,12 +4623,15 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                       ),
                       child: Text(
                         tr(
-                          'الخلية: ' + (connectedTowerVerifiedSnapshot?['cellId']?.toString() ?? '—') + ' · النطاق المؤكد: ' + (connectedTowerVerifiedSnapshot?['band']?.toString() ?? '—') + '\nالمسافة التقريبية: ' + (towerDistanceForFrame == null ? tr('GPS غير حديث', 'GPS not current') : _formatTowerDistance(towerDistanceForFrame)) + ' · هامش تقدير الموقع: ' + (connectedTowerRangeMeters?.toString() ?? '—') + ' م · عينات القاعدة: ' + (connectedTowerSamples?.toString() ?? '—'),
-                          'Cell: ' + (connectedTowerVerifiedSnapshot?['cellId']?.toString() ?? '—') + ' · Verified band: ' + (connectedTowerVerifiedSnapshot?['band']?.toString() ?? '—') + '\nEstimated distance: ' + (towerDistanceForFrame == null ? tr('GPS غير حديث', 'GPS not current') : _formatTowerDistance(towerDistanceForFrame)) + ' · Location estimate margin: ' + (connectedTowerRangeMeters?.toString() ?? '—') + ' m · Samples: ' + (connectedTowerSamples?.toString() ?? '—'),
+                          'آخر تحقق · الخلية: ' + (connectedTowerVerifiedSnapshot?['cellId']?.toString() ?? '—') + ' · النطاق المؤكد: ' + (connectedTowerVerifiedSnapshot?['band']?.toString() ?? '—') + '\nالمسافة التقريبية: ' + (towerDistanceForFrame == null ? tr('GPS غير حديث', 'GPS not current') : _formatTowerDistance(towerDistanceForFrame)) + ' · هامش تقدير الموقع: ' + (connectedTowerRangeMeters?.toString() ?? '—') + ' م · عينات القاعدة: ' + (connectedTowerSamples?.toString() ?? '—'),
+                          'Last verification · Cell: ' + (connectedTowerVerifiedSnapshot?['cellId']?.toString() ?? '—') + ' · Verified band: ' + (connectedTowerVerifiedSnapshot?['band']?.toString() ?? '—') + '\nEstimated distance: ' + (towerDistanceForFrame == null ? tr('GPS غير حديث', 'GPS not current') : _formatTowerDistance(towerDistanceForFrame)) + ' · Location estimate margin: ' + (connectedTowerRangeMeters?.toString() ?? '—') + ' m · Samples: ' + (connectedTowerSamples?.toString() ?? '—'),
                         ),
                         style: TextStyle(color: primaryTextColor, fontSize: 11, height: 1.4),
                       ),
                     ),
+                  if (connectedTowerPosition != null && _ordinaryTowerScopeUnconfirmed)
+                    Text(tr('آخر موقع مؤكد؛ القراءة الحالية لا تحدد شريحة البيانات. أعد تحديد البرج للتحقق.',
+                      'Last verified location; current reading cannot identify the data SIM. Locate the cell again to verify.')),
                   if (towerLookupStatus.isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.only(top: 6),
