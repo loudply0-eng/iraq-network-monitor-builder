@@ -1,13 +1,11 @@
 {
-  "latest_version": "1.0.39+42",
+  "latest_version": "1.0.43+46",
   "notes_ar": [
-    "إضافة فحص دوري لتحديثات التطبيق في الخلفية كل 6 ساعات باستخدام Android WorkManager، حتى عند إغلاق واجهة التطبيق.",
-    "إرسال إشعار من أندرويد عند توفر إصدار أحدث، مع فتح التطبيق عند الضغط على الإشعار لإكمال التنزيل والتثبيت.",
-    "التحقق من توقيع Ed25519 وهوية التطبيق ورابط التنزيل وبصمة SHA-256 قبل الإشعار، ومنع تكرار الإشعار للإصدار نفسه."
+    "عرض هوية الخلية والنطاق من قراءة المودم المؤكدة نفسها، وعدم إسناد نطاق سابق لخلية مختلفة أو تخمين نطاق مفقود.",
+    "الحصول على موقع GPS حديث بعد إكمال إعداد مفتاح قاعدة الأبراج، وإعادة التحقق من حداثته قبل عرض المسافة؛ إخفاء المسافة والخط عند انتهاء صلاحية القراءة."
   ],
   "notes_en": [
-    "Add a periodic background update check every 6 hours using Android WorkManager, including while the app interface is closed.",
-    "Show an Android system notification when a newer release is available; tapping it opens the app to continue the existing download and installation flow.",
-    "Verify the Ed25519 signature, app identity, download URL and SHA-256 metadata before notifying, and avoid duplicate notifications for the same version."
+    "Display the cell identifier and band from the same immutable, generation-bound verified modem observation; never substitute a previous or unknown band.",
+    "Acquire current GPS only after the cell database key setup, recheck freshness before final confirmation, and hide the distance and line when the fix expires."
   ]
 }
