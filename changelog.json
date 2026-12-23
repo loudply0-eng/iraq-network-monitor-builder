@@ -1,6 +1,58 @@
 {
-  "latest_version": "1.0.39+42",
+  "latest_version": "1.0.43+46",
   "releases": [
+    {
+      "version": "1.0.43+46",
+      "date": "2026-12-23",
+      "notes_ar": [
+        "عرض هوية الخلية والنطاق من قراءة المودم المؤكدة نفسها، وعدم إسناد نطاق سابق لخلية مختلفة أو تخمين نطاق مفقود.",
+        "الحصول على موقع GPS حديث بعد إكمال إعداد مفتاح قاعدة الأبراج، وإعادة التحقق من حداثته قبل عرض المسافة؛ إخفاء المسافة والخط عند انتهاء صلاحية القراءة."
+      ],
+      "notes_en": [
+        "Display the cell identifier and band from the same immutable, generation-bound verified modem observation; never substitute a previous or unknown band.",
+        "Acquire current GPS only after the cell database key setup, recheck freshness before final confirmation, and hide the distance and line when the fix expires."
+      ]
+    },
+    {
+      "version": "1.0.42+45",
+      "date": "2026-12-23",
+      "notes_ar": [
+        "طلب قراءة حديثة من المودم عند تحديد موقع البرج والتحقق من وقت القياس وشريحة البيانات قبل الاستعلام وبعده؛ إذا قيّد أندرويد التحديث لا يعرض التطبيق نتيجة غير مؤكدة.",
+        "فصل موقع GPS الفعلي عن التركيز على قراءة محفوظة بالخريطة، لتبقى المسافة والخط إلى البرج مرتبطين بالموقع الفعلي."
+      ],
+      "notes_en": [
+        "Use an explicit timestamp-verified modem sample for manual cell location before and after lookup; reject stale, unavailable or rate-limited radio data instead of displaying an unconfirmed connected tower.",
+        "Separate the actual GPS fix from historical map focus so connected-tower distance and the map line use the live GPS position."
+      ]
+    },
+    {
+      "version": "1.0.41+44",
+      "date": "2026-12-23",
+      "notes_ar": [
+        "تحديث قراءة الخلية فعلياً قبل طلب تحديد موقع البرج، وإعادة التحقق من الخلية قبل الاستعلام وبعده حتى لا تظهر نتيجة اتصال قديم عند تبدّل الخلية.",
+        "احتساب المسافة التقديرية من أحدث موقع GPS إلى موقع البرج المحفوظ، وتحديثها عند تحرك المستخدم دون تخمين موقع البرج."
+      ],
+      "notes_en": [
+        "Refresh the actual serving cell before manual tower lookup; recheck identity before and after the query to reject stale results after a handover.",
+        "Derive estimated tower distance from the latest GPS position and retained tower coordinates, so distance follows movement without guessing the tower position."
+      ]
+    },
+    {
+      "version": "1.0.40+43",
+      "date": "2026-12-23",
+      "notes_ar": [
+        "إضافة عرض موقع البرج المتصل به من قاعدة بيانات OpenCelliD، مع توضيح أن الموقع والمسافة تقديريان وقد تكون البيانات غير متوفرة؛ الاستعلام يدوي وبمفتاح المستخدم.",
+        "تحسين التحقق من الخلية الحالية عند تبدّل الاتصال، ومنع ظهور نتائج الخلية القديمة بعد تغيّرها.",
+        "تحسين تنبيه ضعف الإشارة عند الانخفاض التدريجي، مع منع تكرار التنبيهات المتقاربة وإعادة ضبطها عند تغيّر الخلية أو البيانات.",
+        "عرض النطاق الحالي وشرح حدود نظام Android بوضوح، دون ادعاء إمكان قفل النطاق على جميع الأجهزة."
+      ],
+      "notes_en": [
+        "Show an estimated connected cell location using the user-provided OpenCelliD key and a manual lookup; location and distance are approximate and may be unavailable.",
+        "Prevent stale cell lookup results after the active connection or cell changes.",
+        "Improve weak-signal alert detection on gradual signal loss, hysteresis and cooldown handling.",
+        "Show current band information and Android limitations without claiming unsupported modem band locking."
+      ]
+    },
     {
       "version": "1.0.39+42",
       "date": "2026-11-29",
