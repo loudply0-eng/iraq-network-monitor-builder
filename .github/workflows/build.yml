@@ -14,6 +14,11 @@ on:
     branches: [main]
   workflow_dispatch:
     inputs:
+      publish_release:
+        description: 'Authorize production signing and OTA publication'
+        required: false
+        type: boolean
+        default: false
       force_publish:
         description: 'Repair and republish the current version to the update server'
         required: false
@@ -91,10 +96,10 @@ jobs:
 
       - name: Decide whether a new production release is required
         id: release_gate
-        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.publish_release == true
         shell: bash
         env:
-          FORCE_RELEASE: ${{ github.event.inputs.force_publish || contains(github.event.head_commit.message || '', '[repair-publish]') }}
+          FORCE_RELEASE: ${{ inputs.force_publish }}
         run: |
           set -euo pipefail
           python3 - <<'PY'
@@ -141,12 +146,19 @@ jobs:
           published = tuple(int(part) for part in published_match.groups())
           import os
           force_release = os.environ.get("FORCE_RELEASE", "false").strip().lower() == "true"
+          # Android compares versionCode, independently of semantic versionName.
+          if not (0 < candidate[3] <= 2100000000 and 0 < published[3] <= 2100000000):
+              raise SystemExit("Unsupported Android versionCode.")
           if force_release:
+              if candidate != published:
+                  raise SystemExit("Repair publish requires the exact currently published version.")
               print(f"Repair publish requested for {candidate_text}.")
               should_release = True
-          elif candidate <= published:
+          elif candidate == published:
               print(f"No release needed: source {candidate_text}, already published {published_text}.")
               should_release = False
+          elif candidate[:3] < published[:3] or candidate[3] <= published[3]:
+              raise SystemExit("Release refused: semantic version regresses or Android versionCode does not increase.")
           else:
               print(f"New release detected: {candidate_text} (published: {published_text}).")
               should_release = True
@@ -290,11 +302,27 @@ jobs:
           SIGNATURE_OUTPUT="$("$APKSIGNER" verify --verbose --print-certs "$APK" 2>&1)"
           printf '%s\n' "$SIGNATURE_OUTPUT"
           EXPECTED_CERT_SHA256="f29ff0e87eabbe89ce0664727652e870eddca3acbfbfe9fab18505e0340b62b8"
-          grep -Eqi "(Signer #1 certificate SHA-256 digest|V[0-9]+ Signer: certificate SHA-256 digest): $EXPECTED_CERT_SHA256" <<< "$SIGNATURE_OUTPUT" || {
+          grep -Fxq "Number of signers: 1" <<< "$SIGNATURE_OUTPUT"
+          grep -Eq '^Verified using v(2|3|3[.]1) scheme .*: true$' <<< "$SIGNATURE_OUTPUT"
+          grep -Eiq "^Signer #1 certificate SHA-256 digest: $EXPECTED_CERT_SHA256$" <<< "$SIGNATURE_OUTPUT" || {
             echo "APK signing certificate does not match the established production certificate."
             exit 1
           }
           echo "Original production signing certificate verified: $APK"
+          AAPT2="$(find "$ANDROID_HOME/build-tools" -type f -name aapt2 | sort -V | tail -1)"
+          VERSION="$(sed -nE 's/^version: ([0-9]+[.][0-9]+[.][0-9]+[+][0-9]+)$/\1/p' pubspec.yaml)"
+          test -n "$VERSION"
+          export VERSION
+          "$AAPT2" dump badging "$APK" > "$RUNNER_TEMP/monitor-apk-badging.txt"
+          python3 - <<'PY'
+          import os, re, pathlib
+          text = pathlib.Path(os.environ['RUNNER_TEMP'], 'monitor-apk-badging.txt').read_text()
+          package = re.search(r"^package: name='([^']+)' versionCode='([^']+)' versionName='([^']+)'", text, re.M)
+          expected_name, expected_code = os.environ['VERSION'].split('+')
+          if not package or package.groups() != ('com.example.abrj_iraq', expected_code, expected_name):
+              raise SystemExit('APK identity/version differs from the approved source.')
+          print('APK package, versionCode and versionName verified.')
+          PY
 
       - name: Upload validated release APK
         if: steps.release_gate.outputs.should_release == 'true'

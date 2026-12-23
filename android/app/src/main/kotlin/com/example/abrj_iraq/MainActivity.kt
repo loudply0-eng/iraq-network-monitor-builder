@@ -437,6 +437,8 @@ class MainActivity : FlutterActivity() {
                 return mapOf(
                     "cellAvailable" to true,
                     "radioTech" to "5G NR",
+                    "mcc" to identity.mccString?.toIntOrNull()?.takeIf { it in 0..999 },
+                    "mnc" to identity.mncString?.toIntOrNull()?.takeIf { it in 0..999 },
                     "cellId" to identity.nci.takeIf { it != Long.MAX_VALUE && it >= 0L },
                     "pci" to identity.pci.takeIf { it in 0..1007 },
                     "tac" to identity.tac.takeIf { it != Int.MAX_VALUE && it >= 0 },
@@ -477,6 +479,8 @@ class MainActivity : FlutterActivity() {
             return mapOf(
                 "cellAvailable" to true,
                 "radioTech" to "4G LTE",
+                "mcc" to identity.mcc.takeIf { it != Int.MAX_VALUE && it in 0..999 },
+                "mnc" to identity.mnc.takeIf { it != Int.MAX_VALUE && it in 0..999 },
                 "earfcn" to if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
                     identity.earfcn.takeIf { it != Int.MAX_VALUE && it >= 0 }
                 } else {
@@ -513,6 +517,33 @@ class MainActivity : FlutterActivity() {
         ).setMethodCallHandler { call, result ->
 
             when (call.method) {
+                "getCellDatabaseApiKey" -> {
+                    try {
+                        result.success(CellDatabaseKeyStore.read(applicationContext))
+                    } catch (e: Exception) {
+                        result.error("CELL_KEY_READ_FAILED", e.message, null)
+                    }
+                }
+
+                "setCellDatabaseApiKey" -> {
+                    try {
+                        val apiKey = call.argument<String>("apiKey").orEmpty().trim()
+                        CellDatabaseKeyStore.write(applicationContext, apiKey)
+                        result.success(true)
+                    } catch (e: Exception) {
+                        result.error("CELL_KEY_SAVE_FAILED", e.message, null)
+                    }
+                }
+
+                "openCellDatabaseRegistration" -> {
+                    try {
+                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://opencellid.org/")))
+                        result.success(true)
+                    } catch (e: Exception) {
+                        result.error("CELL_DATABASE_OPEN_FAILED", e.message, null)
+                    }
+                }
+
                 "showNetworkNotification" -> {
                     try {
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&

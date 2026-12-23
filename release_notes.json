@@ -1,13 +1,15 @@
 {
-  "latest_version": "1.0.39+42",
+  "latest_version": "1.0.40+43",
   "notes_ar": [
-    "إضافة فحص دوري لتحديثات التطبيق في الخلفية كل 6 ساعات باستخدام Android WorkManager، حتى عند إغلاق واجهة التطبيق.",
-    "إرسال إشعار من أندرويد عند توفر إصدار أحدث، مع فتح التطبيق عند الضغط على الإشعار لإكمال التنزيل والتثبيت.",
-    "التحقق من توقيع Ed25519 وهوية التطبيق ورابط التنزيل وبصمة SHA-256 قبل الإشعار، ومنع تكرار الإشعار للإصدار نفسه."
+    "إضافة عرض موقع البرج المتصل به من قاعدة بيانات OpenCelliD، مع توضيح أن الموقع والمسافة تقديريان وقد تكون البيانات غير متوفرة؛ الاستعلام يدوي وبمفتاح المستخدم.",
+    "تحسين التحقق من الخلية الحالية عند تبدّل الاتصال، ومنع ظهور نتائج الخلية القديمة بعد تغيّرها.",
+    "تحسين تنبيه ضعف الإشارة عند الانخفاض التدريجي، مع منع تكرار التنبيهات المتقاربة وإعادة ضبطها عند تغيّر الخلية أو البيانات.",
+    "عرض النطاق الحالي وشرح حدود نظام Android بوضوح، دون ادعاء إمكان قفل النطاق على جميع الأجهزة."
   ],
   "notes_en": [
-    "Add a periodic background update check every 6 hours using Android WorkManager, including while the app interface is closed.",
-    "Show an Android system notification when a newer release is available; tapping it opens the app to continue the existing download and installation flow.",
-    "Verify the Ed25519 signature, app identity, download URL and SHA-256 metadata before notifying, and avoid duplicate notifications for the same version."
+    "Show an estimated connected cell location using the user-provided OpenCelliD key and a manual lookup; location and distance are approximate and may be unavailable.",
+    "Prevent stale cell lookup results after the active connection or cell changes.",
+    "Improve weak-signal alert detection on gradual signal loss, hysteresis and cooldown handling.",
+    "Show current band information and Android limitations without claiming unsupported modem band locking."
   ]
 }
