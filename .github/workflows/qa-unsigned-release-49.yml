@@ -1,0 +1,259 @@
+name: Monitor Build 49 unsigned release QA
+
+on:
+  push:
+    branches: [qa/unsigned-release-49-20261224]
+
+permissions:
+  contents: read
+
+jobs:
+  qa49:
+    if: github.repository == 'loudply0-eng/iraq-network-monitor-builder' && github.event_name == 'push' && github.ref == 'refs/heads/qa/unsigned-release-49-20261224'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      QA_PARENT: c51b81427b4bda72bdb1d5e9a4d04768acce371a
+      QA_BRANCH: qa/unsigned-release-49-20261224
+      QA_VERSION: 1.0.46+49
+      QA_PACKAGE: com.example.abrj_iraq
+      # Existing public Ed25519 verification key from the original application.
+      MONITOR_UPDATE_PUBLIC_KEY_BASE64: '9QgpQzA+3JRVfiOH10GGvJI3/U2Zs+DYjn1vhqc9SxI='
+    steps:
+      - name: Checkout exact public QA source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Verify exact parent, source delta and release identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = "refs/heads/$QA_BRANCH"
+          test "$(git rev-parse HEAD^)" = "$QA_PARENT"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test -z "$(git status --porcelain)"
+          git diff --check "$QA_PARENT" HEAD
+          expected=$'.github/workflows/qa-unsigned-release-49.yml'
+          actual="$(git diff --name-only --no-renames "$QA_PARENT" HEAD | LC_ALL=C sort)"
+          test "$actual" = "$expected"
+          test "$(git rev-parse "$QA_PARENT^{tree}")" = 'a5d3d3245e57302b64a8cd6f431c372e2eaf3899'
+          grep -Fxq "version: $QA_VERSION" pubspec.yaml
+          grep -Fq 'applicationId = "com.example.abrj_iraq"' android/app/build.gradle.kts
+          python3 - <<'PY'
+          from pathlib import Path
+          import os
+          import base64
+          signer_vars = (
+              'ANDROID_KEYSTORE_BASE64', 'ANDROID_KEYSTORE_PASSWORD', 'ANDROID_KEY_ALIAS',
+              'ANDROID_KEY_PASSWORD', 'ANDROID_KEYSTORE_PATH', 'ANDROID_KEYSTORE',
+              'CM_KEYSTORE_PATH', 'CM_KEYSTORE_PASSWORD', 'CM_KEY_ALIAS', 'CM_KEY_PASSWORD',
+              'MONITOR_UPDATE_PRIVATE_KEY_PEM', 'STORE_PASSWORD', 'KEY_ALIAS',
+              'KEY_PASSWORD', 'KEYSTORE_PASSWORD', 'KEYSTORE_PATH',
+          )
+          if any(x in os.environ for x in signer_vars):
+              raise SystemExit('Unsigned QA must not receive signing material')
+          banned_names = {'key.properties', 'keystore.properties', 'id_rsa', 'id_ed25519'}
+          banned_suffixes = {'.jks', '.keystore', '.p12', '.pfx', '.pkcs12', '.pem', '.key'}
+          for root, dirs, files in os.walk('.', followlinks=False):
+              dirs[:] = [d for d in dirs if d != '.git']
+              for filename in files:
+                  path = Path(root, filename)
+                  if filename.lower() in banned_names or path.suffix.lower() in banned_suffixes:
+                      raise SystemExit('Unsigned QA must not receive signing material')
+          if len(base64.b64decode(os.environ['MONITOR_UPDATE_PUBLIC_KEY_BASE64'], validate=True)) != 32:
+              raise SystemExit('Invalid public OTA verification key')
+          print('Exact public QA parent, workflow-only delta over tested QA49 source, version/package and absence of signing material verified.')
+          PY
+
+      - name: Set up Java 17
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: zulu
+          java-version: '17'
+
+      - name: Install Flutter 3.50.0 from official pinned commit
+        shell: bash
+        env:
+          FLUTTER_SDK_TAG: '3.50.0'
+          FLUTTER_SDK_COMMIT: 'ab2912035e160d9cad6306df307576da6128ebdb'
+        run: |
+          set -euo pipefail
+          FLUTTER_ROOT="$RUNNER_TEMP/flutter-sdk"
+          git init "$FLUTTER_ROOT"
+          git -C "$FLUTTER_ROOT" remote add origin https://github.com/flutter/flutter.git
+          git -C "$FLUTTER_ROOT" fetch --no-tags --depth 1 origin "refs/tags/$FLUTTER_SDK_TAG:refs/tags/$FLUTTER_SDK_TAG"
+          test "$(git -C "$FLUTTER_ROOT" rev-list -n 1 "refs/tags/$FLUTTER_SDK_TAG")" = "$FLUTTER_SDK_COMMIT"
+          git -C "$FLUTTER_ROOT" checkout --detach "$FLUTTER_SDK_COMMIT"
+          echo "$FLUTTER_ROOT/bin" >> "$GITHUB_PATH"
+          echo "FLUTTER_ROOT=$FLUTTER_ROOT" >> "$GITHUB_ENV"
+          "$FLUTTER_ROOT/bin/flutter" --version
+
+      - name: Accept Android SDK licenses and configure SDK
+        shell: bash
+        run: |
+          set -eu
+          set +o pipefail
+          yes | flutter doctor --android-licenses
+          printf 'flutter.sdk=%s\nsdk.dir=%s\n' "$FLUTTER_ROOT" "$ANDROID_HOME" > android/local.properties
+
+      - name: Install dependencies without changing lockfile
+        shell: bash
+        run: |
+          set -euo pipefail
+          flutter pub get --enforce-lockfile
+          git diff --exit-code -- pubspec.lock
+
+      - name: Analyze and run full host test suite
+        shell: bash
+        run: |
+          set -euo pipefail
+          flutter analyze --no-fatal-infos
+          flutter test --reporter expanded
+
+      - name: Build unsigned release variant
+        shell: bash
+        env:
+          MONITOR_QA_UNSIGNED_RELEASE: '1'
+        run: |
+          set -euo pipefail
+          flutter build apk --release --obfuscate \
+            --split-debug-info="$RUNNER_TEMP/monitor-qa49-symbols" \
+            --target-platform=android-arm,android-arm64,android-x64 \
+            --dart-define=MONITOR_UPDATE_PUBLIC_KEY_BASE64="$MONITOR_UPDATE_PUBLIC_KEY_BASE64"
+          git diff --exit-code -- pubspec.lock
+
+      - name: Run exact native Kotlin freshness, legacy and ordinary provenance tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          compiler="$(find "${GRADLE_USER_HOME:-$HOME/.gradle}/wrapper/dists" -type f -path '*/gradle-9.5.0/lib/kotlin-compiler-embeddable-2.3.20.jar' -print -quit)"
+          test -n "$compiler"
+          LIB="$(dirname "$compiler")"
+          stdlib="$LIB/kotlin-stdlib-2.3.20.jar"
+          printf '%s  %s\n' 976f989d0b5f5d80e8e8a8ad4b73da0bfc27fdd965b9fa38362b2be79ecc1337 "$compiler" 0ae12504a5040ebaf37703908483420d1a5624dd1d93f357665f8c77c848a01e "$stdlib" | sha256sum -c -
+          java -cp "$LIB/*" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-stdlib -no-reflect -classpath "$stdlib" -d "$RUNNER_TEMP/native-host.jar" android/app/src/main/kotlin/com/example/abrj_iraq/FreshCellRequest.kt android/app/src/main/kotlin/com/example/abrj_iraq/LegacyLookupProvenance.kt android/app/src/main/kotlin/com/example/abrj_iraq/OrdinaryCellProvenance.kt tools/qa45-fresh-cell-host.kt tools/qa48-ordinary-cell-host.kt
+          java -cp "$RUNNER_TEMP/native-host.jar:$stdlib" com.example.abrj_iraq.Qa45_fresh_cell_hostKt
+          java -cp "$RUNNER_TEMP/native-host.jar:$stdlib" com.example.abrj_iraq.Qa48_ordinary_cell_hostKt
+
+      - name: Verify unsigned APK, package, ABI and public update key
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="build/app/outputs/flutter-apk/app-release.apk"
+          ALT="build/app/outputs/apk/release/app-release-unsigned.apk"
+          if [ ! -s "$APK" ]; then APK="$ALT"; fi
+          test -s "$APK"
+          if [ -s "$ALT" ] && [ "$APK" != "$ALT" ]; then cmp "$APK" "$ALT"; fi
+          export APK
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)"
+          AAPT2="$(find "$ANDROID_HOME/build-tools" -type f -name aapt2 | sort -V | tail -1)"
+          ZIPALIGN="$(find "$ANDROID_HOME/build-tools" -type f -name zipalign | sort -V | tail -1)"
+          test -x "$APKSIGNER"
+          test -x "$AAPT2"
+          test -x "$ZIPALIGN"
+          if "$APKSIGNER" verify --verbose --print-certs "$APK" > "$RUNNER_TEMP/monitor-qa49-signature-check.txt" 2>&1; then
+            echo "QA APK is unexpectedly signed."
+            exit 1
+          fi
+          grep -Fq "DOES NOT VERIFY" "$RUNNER_TEMP/monitor-qa49-signature-check.txt"
+          if grep -Eq '^Signer #[0-9]+|^Number of signers: [1-9]' "$RUNNER_TEMP/monitor-qa49-signature-check.txt"; then
+            echo "QA APK contains a detected signer."
+            exit 1
+          fi
+          "$AAPT2" dump badging "$APK" > "$RUNNER_TEMP/monitor-qa49-badging.txt"
+          "$ZIPALIGN" -c -P 16 4 "$APK"
+          python3 - <<'PY'
+          import hashlib
+          import json
+          import os
+          import re
+          import shutil
+          import struct
+          import zipfile
+          from pathlib import Path
+
+          apk = Path(os.environ['APK'])
+          temp = Path(os.environ['RUNNER_TEMP'])
+          badging = (temp / 'monitor-qa49-badging.txt').read_text()
+          identity = re.search(r"^package: name='([^']+)' versionCode='([^']+)' versionName='([^']+)'", badging, re.M)
+          name, code = os.environ['QA_VERSION'].split('+')
+          expected = (os.environ['QA_PACKAGE'], code, name)
+          if identity is None or identity.groups() != expected:
+              raise SystemExit('APK package/version mismatch')
+          key = os.environ['MONITOR_UPDATE_PUBLIC_KEY_BASE64'].encode('ascii')
+          expected_abis = {'arm64-v8a', 'armeabi-v7a', 'x86_64'}
+          with zipfile.ZipFile(apk) as archive, apk.open('rb') as stream:
+              if archive.testzip() is not None:
+                  raise SystemExit('Invalid APK ZIP CRC')
+              names = archive.namelist()
+              if len(names) != len(set(names)):
+                  raise SystemExit('Duplicate APK ZIP paths')
+              if any(re.match(r'(?i)^META-INF/[^/]+\.(RSA|DSA|EC|SF)$', n) for n in names):
+                  raise SystemExit('APK contains v1 signing material')
+              if archive.start_dir < 16:
+                  raise SystemExit('Invalid APK ZIP directory')
+              stream.seek(archive.start_dir - 16)
+              if stream.read(16) == b'APK Sig Block 42':
+                  raise SystemExit('APK contains v2/v3 signing block')
+              abis = {n.split('/')[1] for n in names if re.fullmatch(r'lib/[^/]+/[^/]+\.so', n)}
+              if abis != expected_abis:
+                  raise SystemExit('Unexpected or missing ABI')
+              aot_hashes = {}
+              for abi in sorted(expected_abis):
+                  aot_name = f'lib/{abi}/libapp.so'
+                  flutter_name = f'lib/{abi}/libflutter.so'
+                  if aot_name not in names or flutter_name not in names:
+                      raise SystemExit(f'Missing Flutter AOT/runtime for {abi}')
+                  data = archive.read(aot_name)
+                  if key not in data:
+                      raise SystemExit(f'Public OTA verification key absent from {abi} AOT')
+                  elf_identity = {'arm64-v8a': (2, 183), 'armeabi-v7a': (1, 40), 'x86_64': (2, 62)}[abi]
+                  for elf in (data, archive.read(flutter_name)):
+                      if (len(elf) < 20 or not elf.startswith(b'\x7fELF') or elf[5] != 1
+                              or (elf[4], struct.unpack_from('<H', elf, 18)[0]) != elf_identity):
+                          raise SystemExit(f'Invalid Flutter ELF architecture for {abi}')
+                  aot_hashes[abi] = hashlib.sha256(data).hexdigest()
+              dex = sorted(n for n in names if re.fullmatch(r'classes(?:[0-9]+)?\.dex', n))
+              if not dex or not all(archive.read(n).startswith(b'dex\n') for n in dex):
+                  raise SystemExit('APK DEX missing or invalid')
+              dex_with_key = [n for n in dex if key in archive.read(n)]
+              if not dex_with_key:
+                  raise SystemExit('Public OTA verification key absent from Android DEX')
+
+          out = temp / 'monitor-qa49-artifact'
+          out.mkdir(exist_ok=False)
+          target = out / 'Iraq-Net-Monitor-1.0.46+49-UNSIGNED-QA.apk'
+          shutil.copyfile(apk, target)
+          digest = hashlib.sha256(target.read_bytes()).hexdigest()
+          report = {
+              'scope': 'unsigned public-builder QA only; not an official release or OTA',
+              'source_commit': os.environ['GITHUB_SHA'],
+              'source_parent': os.environ['QA_PARENT'],
+              'application_id': expected[0],
+              'version_code': int(expected[1]),
+              'version_name': expected[2],
+              'bytes': target.stat().st_size,
+              'sha256': digest,
+              'unsigned_verified': True,
+              'zip_crc_verified': True,
+              'zipalign_16k_verified': True,
+              'abis': sorted(expected_abis),
+              'aot_sha256': aot_hashes,
+              'public_ota_key_in_all_abis_and_native_dex': True,
+              'dex_entries_with_public_key': dex_with_key,
+          }
+          (out / 'QA-REPORT.json').write_text(json.dumps(report, indent=2) + '\n')
+          print(json.dumps(report, indent=2))
+          PY
+
+      - name: Upload verified unsigned QA APK and receipt only
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: iraq-network-monitor-build49-unsigned-release-qa
+          path: |
+            ${{ runner.temp }}/monitor-qa49-artifact/Iraq-Net-Monitor-1.0.46+49-UNSIGNED-QA.apk
+            ${{ runner.temp }}/monitor-qa49-artifact/QA-REPORT.json
+          if-no-files-found: error
+          retention-days: 3
