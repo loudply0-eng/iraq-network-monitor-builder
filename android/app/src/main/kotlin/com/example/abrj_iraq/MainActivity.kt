@@ -19,6 +19,8 @@ import android.provider.Settings
 import android.net.wifi.WifiManager
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
+import android.telephony.CellInfo
 import android.telephony.CellInfoLte
 import android.telephony.CellInfoNr
 import android.telephony.PhoneStateListener
@@ -58,6 +60,9 @@ class MainActivity : FlutterActivity() {
     private val pendingWifiScanTimeouts = mutableMapOf<BroadcastReceiver, Runnable>()
     private val pendingWifiScanResults = mutableMapOf<BroadcastReceiver, MethodChannel.Result>()
     private val wifiScanTimeoutMs = 10_000L
+    private val ordinaryCellScope = OrdinaryCellProvenance.ScopeWindow()
+    private val freshCellHandler = Handler(Looper.getMainLooper())
+    private var cancelPendingFreshCell: (() -> Unit)? = null
 
     private fun unregisterWifiScanReceiver(receiver: BroadcastReceiver) {
         pendingWifiScanTimeouts.remove(receiver)?.let { timeout ->
@@ -218,6 +223,7 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        cancelPendingFreshCell?.invoke()
         val pendingScans = pendingWifiScanResults.toMap()
         pendingScans.forEach { (receiver, pendingResult) ->
             unregisterWifiScanReceiver(receiver)
@@ -379,16 +385,16 @@ class MainActivity : FlutterActivity() {
 
     private fun networkTypeLabel(
         telephonyManager: TelephonyManager,
-        subscriptionId: Int = SubscriptionManager.INVALID_SUBSCRIPTION_ID
+        subscriptionId: Int = SubscriptionManager.INVALID_SUBSCRIPTION_ID,
+        allowDisplayOverride: Boolean = true
     ): String {
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             telephonyManager.dataNetworkType
         } else {
             telephonyManager.networkType
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        if (allowDisplayOverride && type == TelephonyManager.NETWORK_TYPE_LTE && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             val overrideType = displayInfoBySubscription[subscriptionId]
-                ?: displayInfoBySubscription[SubscriptionManager.INVALID_SUBSCRIPTION_ID]
             when (overrideType) {
                 TelephonyDisplayInfo.OVERRIDE_NETWORK_TYPE_NR_NSA -> return "5G NSA"
                 TelephonyDisplayInfo.OVERRIDE_NETWORK_TYPE_LTE_CA,
@@ -409,9 +415,11 @@ class MainActivity : FlutterActivity() {
             TelephonyManager.NETWORK_TYPE_HSPA,
             TelephonyManager.NETWORK_TYPE_HSUPA,
             TelephonyManager.NETWORK_TYPE_HSDPA,
-            TelephonyManager.NETWORK_TYPE_UMTS -> "3G"
+            TelephonyManager.NETWORK_TYPE_UMTS,
+            TelephonyManager.NETWORK_TYPE_TD_SCDMA -> "3G"
             TelephonyManager.NETWORK_TYPE_EDGE,
-            TelephonyManager.NETWORK_TYPE_GPRS -> "2G"
+            TelephonyManager.NETWORK_TYPE_GPRS,
+            TelephonyManager.NETWORK_TYPE_GSM -> "2G"
             else -> "غير معروف"
         }
     }
@@ -421,11 +429,12 @@ class MainActivity : FlutterActivity() {
         return if (validBands.isEmpty()) null else validBands.joinToString(" + ") { "B$it" }
     }
 
+    @Suppress("DEPRECATION")
     private fun cellSnapshot(
         telephonyManager: TelephonyManager,
-        subscriptionId: Int = SubscriptionManager.INVALID_SUBSCRIPTION_ID
+        subscriptionId: Int = SubscriptionManager.INVALID_SUBSCRIPTION_ID,
+        cells: List<CellInfo> = telephonyManager.allCellInfo.orEmpty()
     ): Map<String, Any?> {
-        val cells = telephonyManager.allCellInfo.orEmpty()
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val registeredNr = cells.filterIsInstance<CellInfoNr>()
@@ -436,7 +445,11 @@ class MainActivity : FlutterActivity() {
                 val rawSinr = signal.ssSinr
                 return mapOf(
                     "cellAvailable" to true,
+                    "sampleTimestampNanos" to registeredNr.timeStamp,
+                    "subscriptionId" to subscriptionId,
                     "radioTech" to "5G NR",
+                    "mcc" to identity.mccString?.toIntOrNull()?.takeIf { it in 0..999 },
+                    "mnc" to identity.mncString?.toIntOrNull()?.takeIf { it in 0..999 },
                     "cellId" to identity.nci.takeIf { it != Long.MAX_VALUE && it >= 0L },
                     "pci" to identity.pci.takeIf { it in 0..1007 },
                     "tac" to identity.tac.takeIf { it != Int.MAX_VALUE && it >= 0 },
@@ -476,7 +489,11 @@ class MainActivity : FlutterActivity() {
 
             return mapOf(
                 "cellAvailable" to true,
+                "sampleTimestampNanos" to registeredLte.timeStamp,
+                "subscriptionId" to subscriptionId,
                 "radioTech" to "4G LTE",
+                "mcc" to identity.mcc.takeIf { it != Int.MAX_VALUE && it in 0..999 },
+                "mnc" to identity.mnc.takeIf { it != Int.MAX_VALUE && it in 0..999 },
                 "earfcn" to if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
                     identity.earfcn.takeIf { it != Int.MAX_VALUE && it >= 0 }
                 } else {
@@ -503,6 +520,132 @@ class MainActivity : FlutterActivity() {
         )
     }
 
+    private fun activeDataSubscriptionId(): Int = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        SubscriptionManager.getActiveDataSubscriptionId()
+    } else {
+        SubscriptionManager.getDefaultDataSubscriptionId()
+    }
+
+    private fun hasLookupCellPermission(): Boolean =
+        checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED &&
+            checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED
+
+    private fun legacyActiveSubscriptionIds(): List<Int>? = try {
+        (getSystemService(Context.TELEPHONY_SUBSCRIPTION_SERVICE) as SubscriptionManager)
+            .activeSubscriptionInfoList?.map { it.subscriptionId }
+    } catch (_: Exception) {
+        null // An unavailable subscription list cannot establish provenance.
+    }
+
+    /** Explicit lookup only; the ordinary signal monitor keeps its existing cached-reading behavior. */
+    private fun requestFreshLookupCell(result: MethodChannel.Result) {
+        if (cancelPendingFreshCell != null) {
+            result.error("FRESH_CELL_UNAVAILABLE", "A cell refresh is already in progress.", null)
+            return
+        }
+        if (!hasLookupCellPermission()) {
+            result.error("PERMISSION_DENIED", "Precise location and phone permission are required.", null)
+            return
+        }
+        val subscriptionId = activeDataSubscriptionId()
+        if (subscriptionId < 0) {
+            result.error("FRESH_CELL_UNAVAILABLE", "No active data subscription could be confirmed.", null)
+            return
+        }
+        val legacyLookup = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q
+        // Android 10 has requestCellInfoUpdate but not the active-data ID API.
+        // A default ID alone cannot prove the data SIM on a multi-SIM device.
+        val requiresUniqueDataSim = OrdinaryCellProvenance.requiresUniqueDefaultDataSim(Build.VERSION.SDK_INT)
+        if (requiresUniqueDataSim && !LegacyLookupProvenance.hasSingleActiveSubscription(
+                subscriptionId, legacyActiveSubscriptionIds())) {
+            result.error("FRESH_CELL_UNAVAILABLE",
+                "This Android version cannot confirm a serving cell across multiple or unknown subscriptions.", null)
+            return
+        }
+        val base = getSystemService(Context.TELEPHONY_SERVICE) as TelephonyManager
+        val manager = base.createForSubscriptionId(subscriptionId)
+        val request = FreshCellRequest(SystemClock.elapsedRealtimeNanos(), subscriptionId)
+        lateinit var timeout: Runnable
+        fun finish(outcome: FreshCellRequest.Outcome?, snapshot: Map<String, Any?>? = null) {
+            if (outcome == null) return // timeout/cancellation/late callback already completed
+            freshCellHandler.removeCallbacks(timeout)
+            cancelPendingFreshCell = null
+            try {
+                if (outcome == FreshCellRequest.Outcome.ACCEPTED && snapshot != null) {
+                    result.success(snapshot + ("freshnessVerified" to true))
+                } else {
+                    result.error("FRESH_CELL_UNAVAILABLE",
+                        "The modem did not confirm a current serving-cell sample.", null)
+                }
+            } catch (_: Exception) {
+                // Flutter may be detached during teardown.
+            }
+        }
+        timeout = Runnable { finish(request.fail(FreshCellRequest.Outcome.TIMEOUT)) }
+        cancelPendingFreshCell = { finish(request.fail(FreshCellRequest.Outcome.UNAVAILABLE)) }
+        freshCellHandler.postDelayed(timeout, 8_000L)
+
+        fun accept(cells: List<CellInfo>) {
+            if (request.isCompleted) return
+            try {
+                if (!hasLookupCellPermission()) {
+                    finish(request.fail(FreshCellRequest.Outcome.UNAVAILABLE))
+                    return
+                }
+                // Android 7–9 allCellInfo is all-radio, even on a scoped manager.
+                // Reject unknown/changed subscription scope and multiple registered
+                // cells rather than assigning the first cell to the data SIM.
+                if (requiresUniqueDataSim && !LegacyLookupProvenance.hasSingleActiveSubscription(
+                        subscriptionId, legacyActiveSubscriptionIds())) {
+                    finish(request.fail(FreshCellRequest.Outcome.UNAVAILABLE))
+                    return
+                }
+                if (legacyLookup && !LegacyLookupProvenance.isUnambiguous(
+                        subscriptionId, legacyActiveSubscriptionIds(),
+                        cells.count { it.isRegistered },
+                        cells.count { it is CellInfoLte && it.isRegistered })) {
+                    finish(request.fail(FreshCellRequest.Outcome.UNAVAILABLE))
+                    return
+                }
+                // Use this callback's list directly, never call cached allCellInfo here.
+                val snapshot = cellSnapshot(manager, subscriptionId, cells)
+                val sample = if (snapshot["cellAvailable"] == true)
+                    (snapshot["sampleTimestampNanos"] as? Number)?.toLong() else null
+                finish(request.complete(sample, SystemClock.elapsedRealtimeNanos(),
+                    activeDataSubscriptionId()), snapshot)
+            } catch (_: Exception) {
+                finish(request.fail(FreshCellRequest.Outcome.UNAVAILABLE))
+            }
+        }
+
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                manager.requestCellInfoUpdate(mainExecutor, object : TelephonyManager.CellInfoCallback() {
+                    override fun onCellInfo(cellInfo: MutableList<CellInfo>) {
+                        accept(cellInfo)
+                    }
+                    override fun onError(errorCode: Int, detail: Throwable?) {
+                        finish(request.fail(FreshCellRequest.Outcome.UNAVAILABLE))
+                    }
+                })
+            } else {
+                // API24–28 allCellInfo is all-radio, not scoped. Only accept a
+                // uniquely registered LTE cell with single-subscription provenance
+                // and a timestamp newer than this explicit request.
+                Thread {
+                    try {
+                        val cells = manager.allCellInfo.orEmpty()
+                        freshCellHandler.post { accept(cells) }
+                    } catch (_: Exception) {
+                        freshCellHandler.post { finish(request.fail(FreshCellRequest.Outcome.UNAVAILABLE)) }
+                    }
+                }.start()
+            }
+        } catch (_: Exception) {
+            finish(request.fail(FreshCellRequest.Outcome.UNAVAILABLE))
+        }
+    }
+
     override fun configureFlutterEngine(@NonNull flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         UpdateNotificationScheduler.schedule(applicationContext)
@@ -513,6 +656,33 @@ class MainActivity : FlutterActivity() {
         ).setMethodCallHandler { call, result ->
 
             when (call.method) {
+                "getCellDatabaseApiKey" -> {
+                    try {
+                        result.success(CellDatabaseKeyStore.read(applicationContext))
+                    } catch (e: Exception) {
+                        result.error("CELL_KEY_READ_FAILED", e.message, null)
+                    }
+                }
+
+                "setCellDatabaseApiKey" -> {
+                    try {
+                        val apiKey = call.argument<String>("apiKey").orEmpty().trim()
+                        CellDatabaseKeyStore.write(applicationContext, apiKey)
+                        result.success(true)
+                    } catch (e: Exception) {
+                        result.error("CELL_KEY_SAVE_FAILED", e.message, null)
+                    }
+                }
+
+                "openCellDatabaseRegistration" -> {
+                    try {
+                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://opencellid.org/")))
+                        result.success(true)
+                    } catch (e: Exception) {
+                        result.error("CELL_DATABASE_OPEN_FAILED", e.message, null)
+                    }
+                }
+
                 "showNetworkNotification" -> {
                     try {
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -680,23 +850,77 @@ class MainActivity : FlutterActivity() {
                     }
                 }
 
+                "getFreshLookupCellData" -> {
+                    try {
+                        requestFreshLookupCell(result)
+                    } catch (_: Exception) {
+                        result.error("FRESH_CELL_UNAVAILABLE", "Current serving cell could not be confirmed.", null)
+                    }
+                }
+
                 "getCellData" -> {
                     try {
                         startDisplayInfoListeners()
                         val telephonyManager =
                             getSystemService(Context.TELEPHONY_SERVICE) as TelephonyManager
-                        val subscriptionManager =
-                            getSystemService(Context.TELEPHONY_SUBSCRIPTION_SERVICE) as SubscriptionManager
-                        val activeDataSubscriptionId = if (
-                            Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
-                        ) {
-                            SubscriptionManager.getActiveDataSubscriptionId()
-                        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                            SubscriptionManager.getDefaultDataSubscriptionId()
-                        } else {
-                            SubscriptionManager.INVALID_SUBSCRIPTION_ID
+                        // allCellInfo is not a subscription-specific callback.
+                        val dataId = activeDataSubscriptionId()
+                        val ids = legacyActiveSubscriptionIds()
+                        ordinaryCellScope.observe(dataId, ids, SystemClock.elapsedRealtimeNanos())
+                        val cells = telephonyManager.allCellInfo.orEmpty()
+                        val sameDataId = activeDataSubscriptionId()
+                        val sameIds = legacyActiveSubscriptionIds()
+                        ordinaryCellScope.observe(sameDataId, sameIds, SystemClock.elapsedRealtimeNanos())
+                        val scopeKnown = ids == sameIds && OrdinaryCellProvenance.uniqueScope(
+                            dataId, sameDataId, sameIds, cells.count { it.isRegistered })
+                        val manager = if (scopeKnown) telephonyManager.createForSubscriptionId(dataId)
+                            else telephonyManager
+                        val snapshot = cellSnapshot(manager,
+                            if (scopeKnown) dataId else SubscriptionManager.INVALID_SUBSCRIPTION_ID, cells)
+                        val sampleNanos = (snapshot["sampleTimestampNanos"] as? Number)?.toLong()
+                        val ageMillis = OrdinaryCellProvenance.sampleAgeMillis(sampleNanos, SystemClock.elapsedRealtimeNanos())
+                        val candidateAttributed = scopeKnown && ageMillis != null && ordinaryCellScope.includes(dataId, sampleNanos)
+                        // The current data network can be known even without a valid
+                        // LTE/NR sample. Never attribute an all-radio sample using it.
+                        var statusVerified = false
+                        var dataCarrier: String? = null
+                        var dataNetwork: String? = null
+                        if (OrdinaryCellProvenance.networkStatusScope(Build.VERSION.SDK_INT, dataId, sameDataId, sameIds)) {
+                            try {
+                                val statusManager = telephonyManager.createForSubscriptionId(dataId)
+                                val carrier = statusManager.networkOperatorName
+                                // Report actual data RAT, not a stale display override.
+                                val network = networkTypeLabel(statusManager, dataId, allowDisplayOverride = false)
+                                if (OrdinaryCellProvenance.networkStatusScope(Build.VERSION.SDK_INT,
+                                        dataId, activeDataSubscriptionId(), legacyActiveSubscriptionIds())) {
+                                    statusVerified = true
+                                    dataCarrier = carrier
+                                    dataNetwork = network
+                                }
+                            } catch (_: Exception) {
+                                // Status metadata is optional; preserve the cell observation.
+                            }
                         }
-                        result.success(cellSnapshot(telephonyManager, activeDataSubscriptionId))
+                        val finalId = activeDataSubscriptionId()
+                        val finalIds = legacyActiveSubscriptionIds()
+                        ordinaryCellScope.observe(finalId, finalIds, SystemClock.elapsedRealtimeNanos())
+                        statusVerified = statusVerified && OrdinaryCellProvenance.networkStatusScope(
+                            Build.VERSION.SDK_INT, dataId, finalId, finalIds)
+                        val attributed = candidateAttributed && finalId == sameDataId && finalIds == sameIds &&
+                            ordinaryCellScope.includes(dataId, sampleNanos)
+                        result.success(snapshot + mapOf(
+                            "dataNetworkStatusVerified" to statusVerified,
+                            "dataCarrier" to if (statusVerified) dataCarrier else null,
+                            "dataNetworkType" to if (statusVerified) dataNetwork else null,
+                            "activeDataSubscriptionId" to if (!OrdinaryCellProvenance.requiresUniqueDefaultDataSim(Build.VERSION.SDK_INT) ||
+                                LegacyLookupProvenance.hasSingleActiveSubscription(finalId, finalIds)) finalId
+                                else SubscriptionManager.INVALID_SUBSCRIPTION_ID,
+                            "subscriptionId" to if (attributed) dataId else SubscriptionManager.INVALID_SUBSCRIPTION_ID,
+                            "dataSubscriptionVerified" to attributed,
+                            "sampleAgeMillis" to ageMillis,
+                            "carrier" to if (attributed) snapshot["carrier"] else null,
+                            "networkType" to if (attributed) snapshot["networkType"] else null
+                        ))
                     } catch (e: SecurityException) {
                         result.error("PERMISSION_DENIED", "Phone permission is required", null)
                     } catch (e: Exception) {
@@ -793,35 +1017,37 @@ class MainActivity : FlutterActivity() {
                             emptyList()
                         }
 
+                        // Ordinary all-radio measurements cannot be attributed
+                        // to individual SIMs merely by creating a scoped manager.
+                        val dataId = activeDataSubscriptionId()
+                        val ids = activeSubscriptions.map { it.subscriptionId }
+                        ordinaryCellScope.observe(dataId, ids, SystemClock.elapsedRealtimeNanos())
+                        val ordinaryCells = baseManager.allCellInfo.orEmpty()
+                        val afterId = activeDataSubscriptionId()
+                        val afterIds = legacyActiveSubscriptionIds()
+                        ordinaryCellScope.observe(afterId, afterIds, SystemClock.elapsedRealtimeNanos())
+                        val unique = ids == afterIds && OrdinaryCellProvenance.uniqueScope(
+                            dataId, afterId, afterIds,
+                            ordinaryCells.count { it.isRegistered })
                         val cards = activeSubscriptions.map { subscription ->
-                            val perSimManager = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                                baseManager.createForSubscriptionId(subscription.subscriptionId)
-                            } else {
-                                baseManager
-                            }
-                            val snapshot = cellSnapshot(perSimManager, subscription.subscriptionId)
+                            val perSimManager = baseManager.createForSubscriptionId(subscription.subscriptionId)
                             val card = mutableMapOf<String, Any?>(
                                 "slot" to (subscription.simSlotIndex + 1),
                                 "displayName" to subscription.displayName?.toString(),
-                                "carrier" to perSimManager.networkOperatorName
+                                "carrier" to perSimManager.networkOperatorName,
+                                "dataSubscriptionVerified" to false
                             )
-                            card.putAll(snapshot)
+                            if (unique && subscription.subscriptionId == dataId) {
+                                val snapshot = cellSnapshot(perSimManager, dataId, ordinaryCells)
+                                val sample = (snapshot["sampleTimestampNanos"] as? Number)?.toLong()
+                                val age = OrdinaryCellProvenance.sampleAgeMillis(sample, SystemClock.elapsedRealtimeNanos())
+                                if (age != null && ordinaryCellScope.includes(dataId, sample))
+                                    card.putAll(snapshot + mapOf("dataSubscriptionVerified" to true, "sampleAgeMillis" to age))
+                            }
                             card
                         }
 
-                        if (cards.isEmpty()) {
-                            result.success(
-                                listOf(
-                                    mapOf(
-                                        "slot" to 1,
-                                        "displayName" to "SIM 1",
-                                        "carrier" to baseManager.networkOperatorName
-                                    ) + cellSnapshot(baseManager, if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) SubscriptionManager.getDefaultDataSubscriptionId() else SubscriptionManager.INVALID_SUBSCRIPTION_ID)
-                                )
-                            )
-                        } else {
-                            result.success(cards.sortedBy { (it["slot"] as? Int) ?: 99 })
-                        }
+                        result.success(cards.sortedBy { (it["slot"] as? Int) ?: 99 })
                     } catch (e: SecurityException) {
                         result.error("PERMISSION_DENIED", "Phone permission is required to read SIM information", null)
                     } catch (e: Exception) {

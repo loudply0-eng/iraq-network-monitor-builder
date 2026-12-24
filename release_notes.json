@@ -1,13 +1,15 @@
 {
-  "latest_version": "1.0.39+42",
+  "latest_version": "1.0.46+49",
   "notes_ar": [
-    "إضافة فحص دوري لتحديثات التطبيق في الخلفية كل 6 ساعات باستخدام Android WorkManager، حتى عند إغلاق واجهة التطبيق.",
-    "إرسال إشعار من أندرويد عند توفر إصدار أحدث، مع فتح التطبيق عند الضغط على الإشعار لإكمال التنزيل والتثبيت.",
-    "التحقق من توقيع Ed25519 وهوية التطبيق ورابط التنزيل وبصمة SHA-256 قبل الإشعار، ومنع تكرار الإشعار للإصدار نفسه."
+    "تمييز قراءة المودم المشتركة بين الشرائح عن قياس شريحة البيانات المؤكد، وعدم إلغاء البرج المؤكد بسبب قراءة شريحة أخرى.",
+    "تجنب نسبة بيانات مخزنة قبل تبديل الشريحة إلى الشريحة الجديدة، والاحتفاظ بسجل القياسات دون ربطها بموقع GPS إذا كان وقت القياس غير مؤكد أو منتهياً.",
+    "في Android 7–10 يشترط تحديد شريحة بيانات وحيدة عندما لا يوفر النظام معرّف شريحة البيانات الفعلية، دون ادعاء قفل النطاقات.",
+    "إظهار شركة الاتصال ونوع شبكة شريحة البيانات حتى إذا لم تتوفر قياسات LTE أو NR، دون نسبة قراءة خلية غير مؤكدة إلى تلك الشريحة."
   ],
   "notes_en": [
-    "Add a periodic background update check every 6 hours using Android WorkManager, including while the app interface is closed.",
-    "Show an Android system notification when a newer release is available; tapping it opens the app to continue the existing download and installation flow.",
-    "Verify the Ed25519 signature, app identity, download URL and SHA-256 metadata before notifying, and avoid duplicate notifications for the same version."
+    "Distinguish all-radio cached samples from confirmed data-SIM measurements without invalidating the last confirmed tower on an unrelated SIM observation.",
+    "Reject pre-SIM-switch cached attribution and retain measurement history without a GPS pairing when the modem sample age is unknown or expired.",
+    "On Android 7–10 require unique data-SIM provenance where active-data subscription identification is unavailable; no band-lock claim.",
+    "Show confirmed active-data operator and network type even when LTE/NR measurements are unavailable, without attributing an unverified cell to that SIM."
   ]
 }
