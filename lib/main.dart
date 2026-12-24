@@ -1730,6 +1730,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       'Radio: ${radio.isEmpty ? '—' : radio}',
       if (data['dataSubscriptionVerified'] != true)
         tr('القياس غير منسوب لشريحة بيانات مؤكدة', 'Measurement is not attributed to a verified data SIM'),
+      if (data['dataSubscriptionVerified'] != true && data['dataNetworkStatusVerified'] == true)
+        tr('حالة شريحة البيانات (وليست قياس الخلية):', 'Data SIM status (not the cell measurement):') +
+          " ${data['dataCarrier'] ?? '—'} · ${data['dataNetworkType'] ?? '—'}",
       if (data['sampleAgeMillis'] == null)
         tr('وقت قياس المودم غير مؤكد أو انتهت صلاحيته', 'Modem sample time is unknown or expired'),
       '${isNr ? 'NCI' : 'Cell ID'}: ${data['cellId'] ?? '—'}',
@@ -1908,8 +1911,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       // a registered LTE cell. Show the real network state instead of
       // treating this expected condition as a platform failure.
       if (data['cellAvailable'] == false || (data['cellAvailable'] == null && data['lteAvailable'] == false)) {
-        final carrier = data['carrier']?.toString().trim();
-        final network = data['networkType']?.toString().trim();
+        final hasScopedStatus = data['dataNetworkStatusVerified'] == true;
+        final carrier = (hasScopedStatus ? data['dataCarrier'] : data['carrier'])?.toString().trim();
+        final network = (hasScopedStatus ? data['dataNetworkType'] : data['networkType'])?.toString().trim();
         final carrierLabel =
             carrier == null || carrier.isEmpty ? tr('غير معروفة', 'Unknown') : carrier;
         final networkLabel =

@@ -20,6 +20,13 @@ internal object OrdinaryCellProvenance {
 
     fun requiresUniqueDefaultDataSim(sdkInt: Int): Boolean = sdkInt < 30
 
+    // Network registration metadata is scoped independently of a CellInfo sample.
+    fun networkStatusScope(sdkInt: Int, requested: Int, current: Int, activeIds: List<Int>?): Boolean =
+        requested >= 0 && current == requested &&
+            if (requiresUniqueDefaultDataSim(sdkInt))
+                activeIds?.size == 1 && activeIds[0] == requested
+            else activeIds == null || requested in activeIds
+
     fun uniqueScope(requested: Int, current: Int, activeIds: List<Int>?, registered: Int): Boolean =
         requested >= 0 && requested == current &&
             activeIds?.size == 1 && activeIds[0] == requested && registered == 1

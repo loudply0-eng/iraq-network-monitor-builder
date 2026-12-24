@@ -385,16 +385,16 @@ class MainActivity : FlutterActivity() {
 
     private fun networkTypeLabel(
         telephonyManager: TelephonyManager,
-        subscriptionId: Int = SubscriptionManager.INVALID_SUBSCRIPTION_ID
+        subscriptionId: Int = SubscriptionManager.INVALID_SUBSCRIPTION_ID,
+        allowDisplayOverride: Boolean = true
     ): String {
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             telephonyManager.dataNetworkType
         } else {
             telephonyManager.networkType
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        if (allowDisplayOverride && type == TelephonyManager.NETWORK_TYPE_LTE && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             val overrideType = displayInfoBySubscription[subscriptionId]
-                ?: displayInfoBySubscription[SubscriptionManager.INVALID_SUBSCRIPTION_ID]
             when (overrideType) {
                 TelephonyDisplayInfo.OVERRIDE_NETWORK_TYPE_NR_NSA -> return "5G NSA"
                 TelephonyDisplayInfo.OVERRIDE_NETWORK_TYPE_LTE_CA,
@@ -415,9 +415,11 @@ class MainActivity : FlutterActivity() {
             TelephonyManager.NETWORK_TYPE_HSPA,
             TelephonyManager.NETWORK_TYPE_HSUPA,
             TelephonyManager.NETWORK_TYPE_HSDPA,
-            TelephonyManager.NETWORK_TYPE_UMTS -> "3G"
+            TelephonyManager.NETWORK_TYPE_UMTS,
+            TelephonyManager.NETWORK_TYPE_TD_SCDMA -> "3G"
             TelephonyManager.NETWORK_TYPE_EDGE,
-            TelephonyManager.NETWORK_TYPE_GPRS -> "2G"
+            TelephonyManager.NETWORK_TYPE_GPRS,
+            TelephonyManager.NETWORK_TYPE_GSM -> "2G"
             else -> "غير معروف"
         }
     }
@@ -877,10 +879,41 @@ class MainActivity : FlutterActivity() {
                             if (scopeKnown) dataId else SubscriptionManager.INVALID_SUBSCRIPTION_ID, cells)
                         val sampleNanos = (snapshot["sampleTimestampNanos"] as? Number)?.toLong()
                         val ageMillis = OrdinaryCellProvenance.sampleAgeMillis(sampleNanos, SystemClock.elapsedRealtimeNanos())
-                        val attributed = scopeKnown && ageMillis != null && ordinaryCellScope.includes(dataId, sampleNanos)
+                        val candidateAttributed = scopeKnown && ageMillis != null && ordinaryCellScope.includes(dataId, sampleNanos)
+                        // The current data network can be known even without a valid
+                        // LTE/NR sample. Never attribute an all-radio sample using it.
+                        var statusVerified = false
+                        var dataCarrier: String? = null
+                        var dataNetwork: String? = null
+                        if (OrdinaryCellProvenance.networkStatusScope(Build.VERSION.SDK_INT, dataId, sameDataId, sameIds)) {
+                            try {
+                                val statusManager = telephonyManager.createForSubscriptionId(dataId)
+                                val carrier = statusManager.networkOperatorName
+                                // Report actual data RAT, not a stale display override.
+                                val network = networkTypeLabel(statusManager, dataId, allowDisplayOverride = false)
+                                if (OrdinaryCellProvenance.networkStatusScope(Build.VERSION.SDK_INT,
+                                        dataId, activeDataSubscriptionId(), legacyActiveSubscriptionIds())) {
+                                    statusVerified = true
+                                    dataCarrier = carrier
+                                    dataNetwork = network
+                                }
+                            } catch (_: Exception) {
+                                // Status metadata is optional; preserve the cell observation.
+                            }
+                        }
+                        val finalId = activeDataSubscriptionId()
+                        val finalIds = legacyActiveSubscriptionIds()
+                        ordinaryCellScope.observe(finalId, finalIds, SystemClock.elapsedRealtimeNanos())
+                        statusVerified = statusVerified && OrdinaryCellProvenance.networkStatusScope(
+                            Build.VERSION.SDK_INT, dataId, finalId, finalIds)
+                        val attributed = candidateAttributed && finalId == sameDataId && finalIds == sameIds &&
+                            ordinaryCellScope.includes(dataId, sampleNanos)
                         result.success(snapshot + mapOf(
+                            "dataNetworkStatusVerified" to statusVerified,
+                            "dataCarrier" to if (statusVerified) dataCarrier else null,
+                            "dataNetworkType" to if (statusVerified) dataNetwork else null,
                             "activeDataSubscriptionId" to if (!OrdinaryCellProvenance.requiresUniqueDefaultDataSim(Build.VERSION.SDK_INT) ||
-                                LegacyLookupProvenance.hasSingleActiveSubscription(sameDataId, sameIds)) sameDataId
+                                LegacyLookupProvenance.hasSingleActiveSubscription(finalId, finalIds)) finalId
                                 else SubscriptionManager.INVALID_SUBSCRIPTION_ID,
                             "subscriptionId" to if (attributed) dataId else SubscriptionManager.INVALID_SUBSCRIPTION_ID,
                             "dataSubscriptionVerified" to attributed,
