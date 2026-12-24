@@ -1,0 +1,325 @@
+name: Monitor exact signed QA49 publication only
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/qa-publish-only-49.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: android-build-refs/heads/main-workflow_dispatch
+  cancel-in-progress: false
+jobs:
+  publish-exact:
+    if: github.repository == 'loudply0-eng/iraq-network-monitor-builder' && github.repository_id == '1466204752' && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.ref_protected == true && github.event.before == '2ad22334a3925e23981441ab60c1664548cedc80' && github.event.after == github.sha && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      ARM_BASE: 2ad22334a3925e23981441ab60c1664548cedc80
+      SIGNED_SHA: 6e5ee786af2997641bd5a61cc9b08faa3c9cbd9d4bb3def65037e9d888218e3a
+      OWNER_BASE: https://mahmoudaljuorany.store
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+          submodules: false
+      - name: Verify exact normal protected-main PR and unchanged production gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF_PROTECTED" = true
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test "$(git rev-parse HEAD^1)" = "$ARM_BASE"
+          test "$(git diff --name-status "$ARM_BASE" HEAD)" = "$(printf 'A\t.github/workflows/qa-publish-only-49.yml')"
+          test "$(git hash-object .github/workflows/build.yml)" = 5633f02e69433400c3910804080ea3f116142bde
+          test "$(git hash-object .github/workflows/qa-signing-only-49.yml)" = e7d1a69f94a1f7bfe3213f6ddf12b5ea6a42a2c7
+          printf '%s  %s\n' 315032325b03440ae94ca5f8971bf34c63c9ea89affe90312fbe479f41a9ff48 .github/qa/monitor49_signing_gate.py | sha256sum -c -
+          grep -Fxq 'version: 1.0.46+49' pubspec.yaml
+          gh api "repos/$GITHUB_REPOSITORY/branches/main" | python3 -c 'import json,os,sys;b=json.load(sys.stdin);assert b["protected"] and b["commit"]["sha"]==os.environ["GITHUB_SHA"]'
+          gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" | python3 -c 'import json,os,sys;assert any(p.get("merged_at") and p.get("merge_commit_sha")==os.environ["GITHUB_SHA"] and p["base"]["ref"]=="main" and p["base"]["repo"]["id"]==1466204752 and p["head"]["repo"]["id"]==1466204752 for p in json.load(sys.stdin))'
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: zulu
+          java-version: '17'
+      - name: Retrieve only exact signed and unsigned immutable QA artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          umask 077
+          W="$RUNNER_TEMP/monitor49-publish"
+          mkdir -m 700 "$W"
+          BT="$ANDROID_HOME/build-tools/36.0.0"
+          if [ ! -x "$BT/aapt2" ]; then "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'build-tools;36.0.0'; fi
+          printf '%s  %s\n' 1a6a396b9cd071f7040071fdd108718cb98c3c9f4960044f373b288993d19eb7 "$BT/aapt2" c5f559e946de5a9e7d58792181db20383b228877812136bc469d97ae00a43b0a "$BT/zipalign" 3716d9311e55d2b0918a2fd9d54ba9e406c5f6abeea700b287f11259bc163dec "$BT/lib/apksigner.jar" | sha256sum -c -
+          cd "$W"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17727791798/zip" > signed.zip
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17725570327/zip" > unsigned.zip
+          printf '%s  %s\n' a3c95ef3f3cc33bd4838be1d94a30629523fd4396dd5a14ff0fb959afaa4743d signed.zip 033d73edc36f8813fea515bb86cb34056c54bffb8d95710a8b58ebb0c3219032 unsigned.zip | sha256sum -c -
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51487796728" > signed-run.json
+          gh api "repos/$GITHUB_REPOSITORY/actions/jobs/159115813969" > signed-job.json
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17727791798" > signed-artifact.json
+          python3 - <<'PY'
+          import json
+          run=json.load(open('signed-run.json'));job=json.load(open('signed-job.json'));artifact=json.load(open('signed-artifact.json'))
+          assert run['head_sha']=='2ad22334a3925e23981441ab60c1664548cedc80' and run['head_branch']=='main' and run['event']=='push' and run['conclusion']=='success'
+          assert job['run_id']==run['id']==51487796728 and job['conclusion']=='success'
+          passed={x['name'] for x in job['steps'] if x['conclusion']=='success'}
+          assert {'Sign exact QA APK with original protected-repository signer (no release)','Prepare and verify signed QA manifest locally (no live OTA write)','Retain verified signed QA only (not GitHub Release)'} <= passed
+          assert artifact['digest']=='sha256:a3c95ef3f3cc33bd4838be1d94a30629523fd4396dd5a14ff0fb959afaa4743d' and artifact['size_in_bytes']==25770996 and artifact['expired'] is False and artifact['workflow_run']['id']==run['id']
+          PY
+          gh api "repos/$GITHUB_REPOSITORY/contents/release_notes.json?ref=c51b81427b4bda72bdb1d5e9a4d04768acce371a" --jq '.content' | base64 -d > release_notes.json
+          gh api "repos/$GITHUB_REPOSITORY/contents/changelog.json?ref=85031be68e0f850fb6978136a3eeb4619738c635" --jq '.content' | base64 -d > old-official-changelog.json
+          printf '%s  %s\n' 8cd0e5da20b6a922eead50c0687cac1f21790417ba82a61c2b803e18bc8285b2 release_notes.json 45aabddd77e9bd58981ead64c3cfcc01939650a2dfe0311e6d02cb9dc39e72c2 old-official-changelog.json | sha256sum -c -
+          python3 - <<'PY'
+          from pathlib import Path
+          import zipfile,hashlib,json
+          for name,expected in [('signed.zip',{'Iraq-Net-Monitor-1.0.46+49-SIGNED-QA.apk','SHA256SUMS','candidate-version.json','candidate-version.json.sig','source-QA-REPORT.json','signed-QA-REPORT.json'}),('unsigned.zip',{'Iraq-Net-Monitor-1.0.46+49-UNSIGNED-QA.apk','QA-REPORT.json'})]:
+              with zipfile.ZipFile(name) as z:
+                  assert len(z.namelist())==len(expected) and set(z.namelist())==expected and z.testzip() is None
+                  for n in expected:
+                      if n.endswith('.apk') or n.startswith('candidate-version'):
+                          Path(n).write_bytes(z.read(n))
+          m=json.loads(Path('candidate-version.json').read_bytes())
+          assert hashlib.sha256(Path('candidate-version.json').read_bytes()).hexdigest()=='ce9e031c0a777a2eeff8054c5956ac943e4ecba6b4f6772e58a38600d9c5b173'
+          assert hashlib.sha256(Path('candidate-version.json.sig').read_bytes()).hexdigest()=='618fd9e034fa058c7b275b1b1afda71d4f88f707ae2aa9f9961371382964cf6b'
+          notes=json.loads(Path('release_notes.json').read_bytes())
+          assert notes['latest_version']==m['latest_version']=='1.0.46+49' and m['release_notes']==notes['notes_ar']
+          history=json.loads(Path('old-official-changelog.json').read_bytes())
+          assert history['latest_version']=='1.0.40+43' and history['releases'][0]['version']=='1.0.40+43'
+          history['latest_version']=m['latest_version']
+          history['releases'].insert(0,{'version':m['latest_version'],'date':'2026-12-24','notes_ar':notes['notes_ar'],'notes_en':notes['notes_en']})
+          Path('changelog.json').write_text(json.dumps(history,ensure_ascii=False,indent=2)+'\n')
+          legacy={k:m[k] for k in ['latest_version','sha256','release_title']}
+          legacy['download_url']='https://mahmoudaljuorany.store/iraq-network-monitor-1.0.46-49.apk'
+          Path('legacy-new.json').write_text(json.dumps(legacy,ensure_ascii=False,indent=2)+'\n')
+          PY
+          echo "MONITOR_W=$W" >> "$GITHUB_ENV"
+          echo "MONITOR_BT=$BT" >> "$GITHUB_ENV"
+      - name: Preflight exact signed payload and fresh live signed version43
+        run: |
+          set -euo pipefail
+          cd "$MONITOR_W"
+          fetch(){ curl --fail --silent --show-error --proto '=https' --max-redirs 0 --max-time 30 -H 'Cache-Control: no-cache' "$OWNER_BASE/$1" -o "$2"; }
+          fetch version.json old-legacy.json
+          fetch updates/iraq-network-monitor/version.json old-version.json
+          fetch updates/iraq-network-monitor/version.json.sig old-version.sig
+          python3 "$GITHUB_WORKSPACE/.github/qa/monitor49_signing_gate.py" --unsigned 'Iraq-Net-Monitor-1.0.46+49-UNSIGNED-QA.apk' --live-manifest old-version.json --live-signature old-version.sig --legacy-manifest old-legacy.json --aapt2 "$MONITOR_BT/aapt2" --zipalign "$MONITOR_BT/zipalign" --java "$(command -v java)" --apksigner-jar "$MONITOR_BT/lib/apksigner.jar" --signed 'Iraq-Net-Monitor-1.0.46+49-SIGNED-QA.apk' --new-manifest candidate-version.json --new-signature candidate-version.json.sig > verified-pre-publish.json
+          printf '%s  %s\n' "$SIGNED_SHA" 'Iraq-Net-Monitor-1.0.46+49-SIGNED-QA.apk' | sha256sum -c -
+      - name: Stage version-specific files over original trusted SFTP, verify APK before committing manifests
+        env:
+          UPDATE_SFTP_HOST: ${{ secrets.UPDATE_SFTP_HOST }}
+          UPDATE_SFTP_PORT: ${{ secrets.UPDATE_SFTP_PORT }}
+          UPDATE_SFTP_USER: ${{ secrets.UPDATE_SFTP_USER }}
+          UPDATE_SFTP_PRIVATE_KEY: ${{ secrets.UPDATE_SFTP_PRIVATE_KEY }}
+          UPDATE_SFTP_KNOWN_HOSTS: ${{ secrets.UPDATE_SFTP_KNOWN_HOSTS }}
+          UPDATE_SFTP_PATH: ${{ secrets.UPDATE_SFTP_PATH }}
+        run: |
+          set -Eeuo pipefail
+          umask 077
+          cd "$MONITOR_W"
+          for name in UPDATE_SFTP_HOST UPDATE_SFTP_PORT UPDATE_SFTP_USER UPDATE_SFTP_PRIVATE_KEY UPDATE_SFTP_KNOWN_HOSTS UPDATE_SFTP_PATH; do test -n "${!name:-}" || { echo "Original deploy credential missing: $name"; exit 1; }; done
+          [[ "$UPDATE_SFTP_HOST" =~ ^[A-Za-z0-9.-]+$ && "$UPDATE_SFTP_PORT" =~ ^[0-9]{1,5}$ && "$UPDATE_SFTP_USER" =~ ^[A-Za-z0-9._-]+$ ]]
+          (( UPDATE_SFTP_PORT>=1 && UPDATE_SFTP_PORT<=65535 ))
+          test "$UPDATE_SFTP_PATH" = /incoming
+          printf '%s\n' "$UPDATE_SFTP_PRIVATE_KEY" > deploy-key
+          printf '%s\n' "$UPDATE_SFTP_KNOWN_HOSTS" > known-hosts
+          chmod 600 deploy-key known-hosts
+          # These are the original PUBLIC HTTPS payloads, never credentials.
+          # SFTP remote creation inherits local file permissions; umask077
+          # must not accidentally make the live web routes inaccessible.
+          chmod 0644 'Iraq-Net-Monitor-1.0.46+49-SIGNED-QA.apk' release_notes.json changelog.json legacy-new.json candidate-version.json candidate-version.json.sig old-version.sig
+          for f in 'Iraq-Net-Monitor-1.0.46+49-SIGNED-QA.apk' release_notes.json changelog.json legacy-new.json candidate-version.json candidate-version.json.sig old-version.sig; do
+            test "$(stat -c '%a' "$f")" = 644
+          done
+          test "$(stat -c '%a' deploy-key)" = 600
+          test "$(stat -c '%a' known-hosts)" = 600
+          test "$(stat -c '%a' "$MONITOR_W")" = 700
+          trap 'rm -f deploy-key known-hosts' EXIT
+          ssh-keygen -lf known-hosts >/dev/null
+          sftp_batch(){ sftp -b "$1" -P "$UPDATE_SFTP_PORT" -i "$MONITOR_W/deploy-key" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$MONITOR_W/known-hosts" -o ConnectTimeout=20 "$UPDATE_SFTP_USER@$UPDATE_SFTP_HOST"; }
+          fetch(){ curl --fail --silent --show-error --proto '=https' --max-redirs 0 --max-time "${3:-30}" -H 'Cache-Control: no-cache' "$OWNER_BASE/$1" -o "$2"; }
+          check_old(){ fetch version.json fresh-legacy.json; fetch updates/iraq-network-monitor/version.json fresh-version.json; fetch updates/iraq-network-monitor/version.json.sig fresh-version.sig; cmp old-legacy.json fresh-legacy.json; cmp old-version.json fresh-version.json; cmp old-version.sig fresh-version.sig; }
+          N=iraq-network-monitor-1.0.46-49.apk; M=/incoming/iraq-network-monitor; R=/incoming; T=.qa49-$GITHUB_RUN_ID
+          # Compare the authenticated public baseline and the exact original SFTP
+          # destination's actual bytes. If the original account cannot read the
+          # destination, or the jail is not the live route, stop before any write.
+          read_remote_current() {
+            cat > read-current.sftp <<EOF
+          get "$R/version.json" remote-legacy.json
+          get "$M/version.json" remote-version.json
+          get "$M/version.json.sig" remote-version.sig
+          EOF
+            sftp_batch read-current.sftp
+          }
+          check_remote_old() {
+            read_remote_current && cmp old-legacy.json remote-legacy.json && cmp old-version.json remote-version.json && cmp old-version.sig remote-version.sig
+          }
+          check_old
+          check_remote_old
+          # Immutable APK names must be absent, or already exact on BOTH the
+          # original destination and HTTPS. Never rewrite a pre-existing name.
+          check_immutable() {
+            local remote="$1" route="$2" suffix="$3" code
+            code="$(curl --silent --show-error --proto '=https' --max-redirs 0 --max-time 180 -H 'Cache-Control: no-cache' -w '%{http_code}' "$OWNER_BASE/$route" -o "existing-$suffix.apk")" || return 1
+            printf 'get "%s" "%s"\n' "$remote" "remote-existing-$suffix.apk" > "read-$suffix.sftp" || return 1
+            if sftp_batch "read-$suffix.sftp" > "read-$suffix.log" 2>&1; then
+              test "$code" = 200 || return 1
+              printf '%s  %s\n' "$SIGNED_SHA" "remote-existing-$suffix.apk" "$SIGNED_SHA" "existing-$suffix.apk" | sha256sum -c - >&2 || return 1
+              echo present
+            else
+              test "$code" = 404 || return 1
+              grep -F "$remote" "read-$suffix.log" | grep -Eiq '([Nn]o such file( or directory)?|[Nn]ot found)' || { echo "Cannot prove immutable destination absent: $suffix" >&2; return 1; }
+              echo absent
+            fi
+          }
+          root_state="$(check_immutable "$R/$N" "$N" root)"
+          modern_state="$(check_immutable "$M/$N" "updates/iraq-network-monitor/$N" modern)"
+          test "$root_state" = absent || test "$root_state" = present
+          test "$modern_state" = absent || test "$modern_state" = present
+          cat > stage.sftp <<EOF
+          put release_notes.json "$R/$T.notes"
+          put release_notes.json "$M/$T.notes"
+          put changelog.json "$R/$T.changelog"
+          put changelog.json "$M/$T.changelog"
+          put legacy-new.json "$R/$T.version"
+          put candidate-version.json "$M/$T.version"
+          put candidate-version.json.sig "$M/$T.sig"
+          put old-version.sig "$M/$T.rollback-sig"
+          chmod 0644 "$R/$T.notes"
+          chmod 0644 "$M/$T.notes"
+          chmod 0644 "$R/$T.changelog"
+          chmod 0644 "$M/$T.changelog"
+          chmod 0644 "$R/$T.version"
+          chmod 0644 "$M/$T.version"
+          chmod 0644 "$M/$T.sig"
+          chmod 0644 "$M/$T.rollback-sig"
+          EOF
+          if [ "$root_state" = absent ]; then
+            printf 'put %s "%s"\nchmod 0644 "%s"\nrename "%s" "%s"\n' Iraq-Net-Monitor-1.0.46+49-SIGNED-QA.apk "$R/$T.apk" "$R/$T.apk" "$R/$T.apk" "$R/$N" >> stage.sftp
+          fi
+          if [ "$modern_state" = absent ]; then
+            printf 'put %s "%s"\nchmod 0644 "%s"\nrename "%s" "%s"\n' Iraq-Net-Monitor-1.0.46+49-SIGNED-QA.apk "$M/$T.apk" "$M/$T.apk" "$M/$T.apk" "$M/$N" >> stage.sftp
+          fi
+          sftp_batch stage.sftp
+          # The previous release demonstrated a transient cached 404. Wait for
+          # both immutable names to be publicly readable and exact, never promote early.
+          verify_immutable_public() {
+            for attempt in 1 2 3 4 5 6 7 8; do
+              if fetch "$N" root-verified.apk 180 && fetch "updates/iraq-network-monitor/$N" isolated-verified.apk 180 &&
+                 printf '%s  %s\n' "$SIGNED_SHA" root-verified.apk "$SIGNED_SHA" isolated-verified.apk | sha256sum -c -; then return 0; fi
+              sleep 15
+            done
+            return 1
+          }
+          verify_immutable_public
+          cat > verify-stage.sftp <<EOF
+          get "$R/$T.notes" staged-root-notes.json
+          get "$M/$T.notes" staged-modern-notes.json
+          get "$R/$T.changelog" staged-root-changelog.json
+          get "$M/$T.changelog" staged-modern-changelog.json
+          get "$R/$T.version" staged-legacy.json
+          get "$M/$T.version" staged-version.json
+          get "$M/$T.sig" staged-signature
+          get "$M/$T.rollback-sig" staged-rollback-sig
+          EOF
+          sftp_batch verify-stage.sftp
+          cmp release_notes.json staged-root-notes.json
+          cmp release_notes.json staged-modern-notes.json
+          cmp changelog.json staged-root-changelog.json
+          cmp changelog.json staged-modern-changelog.json
+          cmp legacy-new.json staged-legacy.json
+          cmp candidate-version.json staged-version.json
+          cmp candidate-version.json.sig staged-signature
+          cmp old-version.sig staged-rollback-sig
+          check_old
+          check_remote_old
+          # Commit individually atomic renames. Signature precedes signed manifest;
+          # the existing client fails closed during the brief mismatched pair.
+          # The legacy manifest is last, only after modern manifest+signature verify.
+          cat > commit-modern.sftp <<EOF
+          rename "$M/$T.notes" "$M/release_notes.json"
+          rename "$M/$T.changelog" "$M/changelog.json"
+          rename "$M/$T.sig" "$M/version.json.sig"
+          rename "$M/$T.version" "$M/version.json"
+          EOF
+          verify_modern() {
+            read_remote_current &&
+            cmp candidate-version.json remote-version.json &&
+            cmp candidate-version.json.sig remote-version.sig &&
+            fetch updates/iraq-network-monitor/version.json observed-version.json &&
+            fetch updates/iraq-network-monitor/version.json.sig observed-version.sig &&
+            cmp candidate-version.json observed-version.json &&
+            cmp candidate-version.json.sig observed-version.sig
+          }
+          restore_old_signature_if_safe() {
+            # Restore only the old signature if BOTH SFTP and fresh public
+            # manifest bytes prove version43 is still current, and both expose
+            # the new detached signature. Never modify a v49 manifest.
+            if read_remote_current && cmp -s old-version.json remote-version.json && cmp -s candidate-version.json.sig remote-version.sig &&
+               fetch updates/iraq-network-monitor/version.json recovery-version.json && fetch updates/iraq-network-monitor/version.json.sig recovery-version.sig &&
+               cmp -s old-version.json recovery-version.json && cmp -s candidate-version.json.sig recovery-version.sig; then
+              printf 'rename "%s" "%s"\n' "$M/$T.rollback-sig" "$M/version.json.sig" > restore-old-signature.sftp
+              sftp_batch restore-old-signature.sftp &&
+              read_remote_current && cmp old-version.json remote-version.json && cmp old-version.sig remote-version.sig &&
+              fetch updates/iraq-network-monitor/version.json.sig restored-version.sig && cmp old-version.sig restored-version.sig
+            else
+              echo 'No provably safe signature restoration; inspect live route. No legacy promotion.'
+              return 1
+            fi
+          }
+          commit_status=0
+          sftp_batch commit-modern.sftp || commit_status=$?
+          verified=false
+          for attempt in 1 2 3 4 5 6 7 8; do
+            if verify_modern; then verified=true; break; fi
+            sleep 10
+          done
+          if [ "$verified" != true ]; then
+            restore_old_signature_if_safe || true
+            echo "Modern commit could not be verified (status $commit_status); report and inspect. No legacy promotion."
+            exit 1
+          fi
+          python3 - <<'PY'
+          import importlib.util,os
+          spec=importlib.util.spec_from_file_location('g',os.environ['GITHUB_WORKSPACE']+'/.github/qa/monitor49_signing_gate.py');g=importlib.util.module_from_spec(spec);spec.loader.exec_module(g)
+          g.verified_manifest('observed-version.json','observed-version.sig','1.0.46+49',os.environ['SIGNED_SHA'])
+          PY
+          # Legacy route moves last; both local route and SFTP current state must
+          # still be exactly the expected versions before that rename.
+          read_remote_current
+          cmp candidate-version.json remote-version.json
+          cmp candidate-version.json.sig remote-version.sig
+          cmp old-legacy.json remote-legacy.json
+          fetch version.json fresh-legacy.json
+          cmp old-legacy.json fresh-legacy.json
+          cat > commit-legacy.sftp <<EOF
+          rename "$R/$T.notes" "$R/release_notes.json"
+          rename "$R/$T.changelog" "$R/changelog.json"
+          rename "$R/$T.version" "$R/version.json"
+          -rm "$M/$T.rollback-sig"
+          EOF
+          sftp_batch commit-legacy.sftp
+          read_remote_current
+          cmp legacy-new.json remote-legacy.json
+          cmp candidate-version.json remote-version.json
+          cmp candidate-version.json.sig remote-version.sig
+          legacy_ok=false
+          for attempt in 1 2 3 4 5 6 7 8; do
+            if fetch version.json observed-legacy.json && cmp -s legacy-new.json observed-legacy.json; then legacy_ok=true; break; fi
+            sleep 10
+          done
+          test "$legacy_ok" = true
+          fetch updates/iraq-network-monitor/version.json observed-version.json
+          fetch updates/iraq-network-monitor/version.json.sig observed-version.sig
+          cmp candidate-version.json observed-version.json
+          cmp candidate-version.json.sig observed-version.sig
+          fetch "$N" final-root.apk 180
+          fetch "updates/iraq-network-monitor/$N" final-isolated.apk 180
+          printf '%s  %s\n' "$SIGNED_SHA" final-root.apk "$SIGNED_SHA" final-isolated.apk | sha256sum -c -
+          echo "Exact original signed Monitor 1.0.46+49 verified at both original HTTPS routes."
+      - name: Clean credentials and temporary fetched artifacts
+        if: always()
+        run: rm -rf -- "$RUNNER_TEMP/monitor49-publish"
