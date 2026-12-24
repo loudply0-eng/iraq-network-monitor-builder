@@ -1,0 +1,277 @@
+name: Monitor exact QA49 signing only (no publication)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/qa-signing-only-49.yml'
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: android-build-refs/heads/main-workflow_dispatch
+  cancel-in-progress: false
+
+jobs:
+  sign-exact-qa:
+    # Original Builder has repository-level secrets, no Environments.
+    # Preserve its protected-trust requirement: never sign on an unprotected branch.
+    if: github.repository == 'loudply0-eng/iraq-network-monitor-builder' && github.repository_id == '1466204752' && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.ref_protected == true && github.event.before == '98608a2f9c1d4c8c43a8a2816f5a3053b4b2a819' && github.event.after == github.sha && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      ARM_BASE: 98608a2f9c1d4c8c43a8a2816f5a3053b4b2a819
+      QA_PARENT: 7528352393ef4edda64a84ea36d84a3523fb0293
+      QA_RUN: '51479037380'
+      QA_ARTIFACT: '17725570327'
+      QA_REPO_ID: '1466204752'
+      QA_ARCHIVE_SHA: 033d73edc36f8813fea515bb86cb34056c54bffb8d95710a8b58ebb0c3219032
+      QA_APK_SHA: f6525110b59974a56cf7ac9d93c480778472e58f64a0fe42dd90b4f39d0bd0d6
+      QA_APK_BYTES: '51815005'
+      ORIGINAL_CERT: f29ff0e87eabbe89ce0664727652e870eddca3acbfbfe9fab18505e0340b62b8
+      ORIGINAL_OTA_PUBLIC: '9QgpQzA+3JRVfiOH10GGvJI3/U2Zs+DYjn1vhqc9SxI='
+      OWNER_BASE: 'https://mahmoudaljuorany.store'
+      GATE_SHA: 315032325b03440ae94ca5f8971bf34c63c9ea89affe90312fbe479f41a9ff48
+    steps:
+      - name: Check out exact reviewed public signing workflow
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          submodules: false
+
+      - name: Verify protected main, hardened production gate and source-identical workflow-only PR
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -Eeuo pipefail
+          test "$GITHUB_REF_PROTECTED" = "true"
+          test "$GITHUB_REF" = "refs/heads/main"
+          test "$GITHUB_EVENT_NAME" = "push"
+          test "$GITHUB_RUN_ATTEMPT" = "1"
+          python3 - <<'PY'
+          import json,os
+          with open(os.environ['GITHUB_EVENT_PATH']) as f: e=json.load(f)
+          assert e['ref']=='refs/heads/main' and e['before']==os.environ['ARM_BASE'] and e['after']==os.environ['GITHUB_SHA']
+          assert not e['forced'] and not e['created'] and not e['deleted']
+          assert e['repository']['id']==int(os.environ['QA_REPO_ID'])
+          PY
+          test "$(git rev-parse HEAD^1)" = "$ARM_BASE"
+          test "$(git diff --name-status "$ARM_BASE" HEAD)" = "$(printf 'A\t.github/qa/monitor49_signing_gate.py\nA\t.github/workflows/qa-signing-only-49.yml')"
+          git diff --check "$ARM_BASE" HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test -z "$(git status --porcelain)"
+          git fetch --no-tags origin "$QA_PARENT"
+          test "$(git rev-parse FETCH_HEAD^{tree})" = '412d05c004c56395863a25a8de3f354341bb7528'
+          git diff --exit-code "$QA_PARENT" HEAD -- . ':!.github'
+          grep -Fxq 'version: 1.0.46+49' pubspec.yaml
+          # Exact hardened workflow from the QA49 public source removes old automatic publication.
+          test "$(git hash-object .github/workflows/build.yml)" = 5633f02e69433400c3910804080ea3f116142bde
+          printf '%s  %s\n' "$GATE_SHA" .github/qa/monitor49_signing_gate.py | sha256sum -c -
+          gh api "repos/$GITHUB_REPOSITORY/branches/main" | python3 -c 'import json,os,sys; b=json.load(sys.stdin); assert b["protected"] is True and b["commit"]["sha"]==os.environ["GITHUB_SHA"]'
+          gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" | python3 -c 'import json,os,sys; prs=json.load(sys.stdin); assert any(p.get("merged_at") and p.get("merge_commit_sha")==os.environ["GITHUB_SHA"] and p["base"]["ref"]=="main" and p["base"]["repo"]["id"]==int(os.environ["QA_REPO_ID"]) and p["head"]["repo"]["id"]==int(os.environ["QA_REPO_ID"]) for p in prs), "protected-main one-time push must be a normal merged same-repository PR"'
+
+
+      - name: Set up original Java 17
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: zulu
+          java-version: '17'
+
+      - name: Validate Android SDK36 tools (no credentials)
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          BT="$ANDROID_HOME/build-tools/36.0.0"
+          if [ ! -x "$BT/aapt2" ] || [ ! -x "$BT/zipalign" ] || [ ! -f "$BT/lib/apksigner.jar" ]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'build-tools;36.0.0'
+          fi
+          printf '%s  %s\n' 1a6a396b9cd071f7040071fdd108718cb98c3c9f4960044f373b288993d19eb7 "$BT/aapt2" c5f559e946de5a9e7d58792181db20383b228877812136bc469d97ae00a43b0a "$BT/zipalign" 3716d9311e55d2b0918a2fd9d54ba9e406c5f6abeea700b287f11259bc163dec "$BT/lib/apksigner.jar" | sha256sum -c -
+          install -d -m 700 "$RUNNER_TEMP/monitor49-private" "$RUNNER_TEMP/monitor49-result"
+          echo "MONITOR49_STAGE=$RUNNER_TEMP/monitor49-private" >> "$GITHUB_ENV"
+          echo "MONITOR49_RESULT=$RUNNER_TEMP/monitor49-result" >> "$GITHUB_ENV"
+          echo "MONITOR49_BT=$BT" >> "$GITHUB_ENV"
+
+      - name: Fetch exact public unsigned QA artifact and authenticate provenance
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -Eeuo pipefail
+          umask 077
+          cd "$MONITOR49_STAGE"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$QA_RUN" > run.json
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$QA_ARTIFACT" > artifact.json
+          gh api "repos/$GITHUB_REPOSITORY/actions/jobs/159086785829" > qa-job.json
+          gh api "repos/$GITHUB_REPOSITORY/contents/release_notes.json?ref=$QA_PARENT" > qa-release-notes-api.json
+          python3 - <<'PY'
+          import json,base64,hashlib
+          from pathlib import Path
+          v=json.loads(Path('qa-release-notes-api.json').read_bytes())
+          b=base64.b64decode(v['content'])
+          assert v['sha']=='3a7414fac4d7514dc66e19c664d852dc848ba5b6'
+          assert hashlib.sha1(b'blob '+str(len(b)).encode()+b'\0'+b).hexdigest()==v['sha']
+          assert hashlib.sha256(b).hexdigest()=='8cd0e5da20b6a922eead50c0687cac1f21790417ba82a61c2b803e18bc8285b2'
+          Path('qa-release-notes.json').write_bytes(b)
+          PY
+          python3 - <<'PY'
+          import json,os
+          run=json.load(open('run.json'))
+          artifact=json.load(open('artifact.json'))
+          job=json.load(open('qa-job.json'))
+          assert job['id']==159086785829 and job['run_id']==int(os.environ['QA_RUN']) and job['conclusion']=='success'
+          passed={x['name'] for x in job['steps'] if x['conclusion']=='success'}
+          assert {'Analyze and run full host test suite','Build unsigned release variant','Run exact native Kotlin freshness, legacy and ordinary provenance tests','Verify unsigned APK, package, ABI and public update key','Upload verified unsigned QA APK and receipt only'} <= passed
+          assert run['id']==int(os.environ['QA_RUN']) and run['head_sha']==os.environ['QA_PARENT']
+          assert run['head_branch']=='qa/unsigned-release-49-20261224' and run['event']=='push'
+          assert run['status']=='completed' and run['conclusion']=='success'
+          assert run['repository']['id']==run['head_repository']['id']==int(os.environ['QA_REPO_ID'])
+          assert artifact['id']==int(os.environ['QA_ARTIFACT']) and artifact['expired'] is False
+          assert artifact['name']=='iraq-network-monitor-build49-unsigned-release-qa'
+          assert artifact['size_in_bytes']==24263997 and artifact['digest']=='sha256:'+os.environ['QA_ARCHIVE_SHA']
+          meta=artifact['workflow_run']
+          assert meta['id']==int(os.environ['QA_RUN']) and meta['head_sha']==os.environ['QA_PARENT']
+          assert meta['repository_id']==meta['head_repository_id']==int(os.environ['QA_REPO_ID'])
+          PY
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$QA_ARTIFACT/zip" > qa-artifact.zip
+          printf '%s  %s\n' "$QA_ARCHIVE_SHA" qa-artifact.zip | sha256sum -c -
+          python3 - <<'PY'
+          import os,zipfile,json,hashlib
+          from pathlib import Path
+          apk='Iraq-Net-Monitor-1.0.46+49-UNSIGNED-QA.apk'
+          with zipfile.ZipFile('qa-artifact.zip') as z:
+              assert sorted(z.namelist())==sorted([apk,'QA-REPORT.json']) and z.testzip() is None
+              report=json.loads(z.read('QA-REPORT.json'))
+              b=z.read(apk)
+              assert report['source_commit']==os.environ['QA_PARENT']
+              assert report['source_parent']=='c51b81427b4bda72bdb1d5e9a4d04768acce371a'
+              assert report['sha256']==hashlib.sha256(b).hexdigest()==os.environ['QA_APK_SHA']
+              assert report['bytes']==len(b)==int(os.environ['QA_APK_BYTES'])
+              assert report['version_code']==49 and report['version_name']=='1.0.46'
+              assert report['application_id']=='com.example.abrj_iraq' and report['unsigned_verified'] is True
+              Path('unsigned.apk').write_bytes(b)
+              Path('source-QA-REPORT.json').write_text(json.dumps(report,indent=2)+'\n')
+          PY
+
+      - name: Verify live authenticated version43 and exact unsigned payload before secrets
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          umask 077
+          cd "$MONITOR49_STAGE"
+          fetch() {
+            curl --fail --silent --show-error --proto '=https' --max-redirs 0 --max-time 30 -H 'Cache-Control: no-cache' -H 'Pragma: no-cache' "$OWNER_BASE/$1" -o "$2"
+          }
+          fetch 'version.json' live-legacy.json
+          fetch 'updates/iraq-network-monitor/version.json' live-version.json
+          fetch 'updates/iraq-network-monitor/version.json.sig' live-version.sig
+          python3 "$GITHUB_WORKSPACE/.github/qa/monitor49_signing_gate.py" --unsigned unsigned.apk --live-manifest live-version.json --live-signature live-version.sig --legacy-manifest live-legacy.json --aapt2 "$MONITOR49_BT/aapt2" --zipalign "$MONITOR49_BT/zipalign" --java "$(command -v java)" --apksigner-jar "$MONITOR49_BT/lib/apksigner.jar" > preflight.json
+
+      - name: Sign exact QA APK with original protected-repository signer (no release)
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -Eeuo pipefail
+          umask 077
+          cd "$MONITOR49_STAGE"
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [ -z "${!name:-}" ]; then echo "Missing original signer credential: $name"; exit 1; fi
+          done
+          trap 'rm -f release-keystore.p12 key-info.txt sign-log.txt' EXIT
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > release-keystore.p12
+          chmod 600 release-keystore.p12
+          if ! keytool -list -v -keystore release-keystore.p12 -storetype PKCS12 -storepass:env ANDROID_KEYSTORE_PASSWORD -alias "$ANDROID_KEY_ALIAS" > key-info.txt 2>&1; then
+            echo 'Original keystore validation failed; no signing performed.'
+            exit 1
+          fi
+          actual="$(awk -F': ' '/SHA256:/{gsub(":","",$2);print tolower($2);exit}' key-info.txt)"
+          test "$actual" = "$ORIGINAL_CERT" || { echo 'Original certificate mismatch; no signing performed.'; exit 1; }
+          # minSdk24: v2 required, no v1 ZIP member rewrites, no sideload/install.
+          if ! java -jar "$MONITOR49_BT/lib/apksigner.jar" sign --ks release-keystore.p12 --ks-type PKCS12 --ks-key-alias "$ANDROID_KEY_ALIAS" --ks-pass env:ANDROID_KEYSTORE_PASSWORD --key-pass env:ANDROID_KEY_PASSWORD --v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled true --v4-signing-enabled false --out signed.apk unsigned.apk > sign-log.txt 2>&1; then
+            echo 'Original APK signing failed; no artifact retained.'
+            exit 1
+          fi
+          # Validate APK signing identity and exact ZIP payload before accessing OTA signer.
+          python3 - "$GITHUB_WORKSPACE/.github/qa/monitor49_signing_gate.py" "$MONITOR49_BT" "$(command -v java)" <<'PY'
+          import importlib.util,sys,json
+          spec=importlib.util.spec_from_file_location('gate',sys.argv[1]);m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
+          bt=sys.argv[2];java=sys.argv[3]
+          tools=(bt+'/aapt2',bt+'/zipalign',java,bt+'/lib/apksigner.jar')
+          expected=m.verify_unsigned('unsigned.apk',*tools)
+          print(json.dumps(m.verify_signed('signed.apk',expected,*tools),indent=2))
+          PY
+
+      - name: Prepare and verify signed QA manifest locally (no live OTA write)
+        shell: bash
+        env:
+          MONITOR_UPDATE_PRIVATE_KEY_PEM: ${{ secrets.MONITOR_UPDATE_PRIVATE_KEY_PEM }}
+        run: |
+          set -Eeuo pipefail
+          umask 077
+          cd "$MONITOR49_STAGE"
+          test -n "$MONITOR_UPDATE_PRIVATE_KEY_PEM" || { echo 'Original OTA signing key unavailable; stop.'; exit 1; }
+          trap 'rm -f ota-private.pem ota-public.der local-signature.bin' EXIT
+          printf '%s\n' "$MONITOR_UPDATE_PRIVATE_KEY_PEM" > ota-private.pem
+          chmod 600 ota-private.pem
+          openssl pkey -in ota-private.pem -pubout -outform DER > ota-public.der
+          python3 - <<'PY'
+          import base64,os
+          from pathlib import Path
+          expected=bytes.fromhex('302a300506032b6570032100')+base64.b64decode(os.environ['ORIGINAL_OTA_PUBLIC'],validate=True)
+          assert Path('ota-public.der').read_bytes()==expected
+          PY
+          python3 - <<'PY'
+          import json,hashlib,os
+          from pathlib import Path
+          notes=json.loads(Path('qa-release-notes.json').read_bytes())
+          assert notes['latest_version']=='1.0.46+49' and isinstance(notes['notes_ar'],list) and notes['notes_ar']
+          manifest={'latest_version':'1.0.46+49','sha256':hashlib.sha256(Path('signed.apk').read_bytes()).hexdigest(),'release_title':'تحديث مراقب شبكات العراق','download_url':'https://mahmoudaljuorany.store/updates/iraq-network-monitor/iraq-network-monitor-1.0.46-49.apk','application_id':'com.example.abrj_iraq','platform':'android','release_notes':notes['notes_ar']}
+          Path('candidate-version.json').write_text(json.dumps(manifest,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
+          PY
+          openssl pkeyutl -sign -rawin -inkey ota-private.pem -in candidate-version.json -out local-signature.bin
+          test "$(wc -c < local-signature.bin)" -eq 64
+          base64 -w0 local-signature.bin > candidate-version.json.sig
+
+      - name: Recheck signed current baseline and verify fully signed package before QA retention
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          umask 077
+          cd "$MONITOR49_STAGE"
+          fetch() {
+            curl --fail --silent --show-error --proto '=https' --max-redirs 0 --max-time 30 -H 'Cache-Control: no-cache' -H 'Pragma: no-cache' "$OWNER_BASE/$1" -o "$2"
+          }
+          fetch 'version.json' fresh-legacy.json
+          fetch 'updates/iraq-network-monitor/version.json' fresh-version.json
+          fetch 'updates/iraq-network-monitor/version.json.sig' fresh-version.sig
+          cmp live-version.json fresh-version.json
+          cmp live-version.sig fresh-version.sig
+          cmp live-legacy.json fresh-legacy.json
+          python3 "$GITHUB_WORKSPACE/.github/qa/monitor49_signing_gate.py" --unsigned unsigned.apk --live-manifest fresh-version.json --live-signature fresh-version.sig --legacy-manifest fresh-legacy.json --aapt2 "$MONITOR49_BT/aapt2" --zipalign "$MONITOR49_BT/zipalign" --java "$(command -v java)" --apksigner-jar "$MONITOR49_BT/lib/apksigner.jar" --signed signed.apk --new-manifest candidate-version.json --new-signature candidate-version.json.sig > signed-QA-REPORT.json
+          cp signed.apk "$MONITOR49_RESULT/Iraq-Net-Monitor-1.0.46+49-SIGNED-QA.apk"
+          cp candidate-version.json candidate-version.json.sig signed-QA-REPORT.json source-QA-REPORT.json "$MONITOR49_RESULT/"
+          cd "$MONITOR49_RESULT"
+          sha256sum 'Iraq-Net-Monitor-1.0.46+49-SIGNED-QA.apk' candidate-version.json candidate-version.json.sig > SHA256SUMS
+          sha256sum -c SHA256SUMS
+
+      - name: Retain verified signed QA only (not GitHub Release)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: monitor49-original-signer-exact-payload-QA
+          path: ${{ runner.temp }}/monitor49-result/
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 1
+
+      - name: Clean isolated credential directory
+        if: always()
+        shell: bash
+        run: |
+          rm -rf -- "$RUNNER_TEMP/monitor49-private" "$RUNNER_TEMP/monitor49-result"
