@@ -1,4 +1,4 @@
-name: Monitor exact signed QA49 publication only
+name: Monitor exact signed QA49 manifest-only resume
 on:
   push:
     branches: [main]
@@ -11,11 +11,11 @@ concurrency:
   cancel-in-progress: false
 jobs:
   publish-exact:
-    if: github.repository == 'loudply0-eng/iraq-network-monitor-builder' && github.repository_id == '1466204752' && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.ref_protected == true && github.event.before == '2ad22334a3925e23981441ab60c1664548cedc80' && github.event.after == github.sha && github.run_attempt == 1
+    if: github.repository == 'loudply0-eng/iraq-network-monitor-builder' && github.repository_id == '1466204752' && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.ref_protected == true && github.event.before == 'ea6a052093ea4ab26c415c3716fcb14650af75ad' && github.event.after == github.sha && github.run_attempt == 1
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
-      ARM_BASE: 2ad22334a3925e23981441ab60c1664548cedc80
+      ARM_BASE: ea6a052093ea4ab26c415c3716fcb14650af75ad
       SIGNED_SHA: 6e5ee786af2997641bd5a61cc9b08faa3c9cbd9d4bb3def65037e9d888218e3a
       OWNER_BASE: https://mahmoudaljuorany.store
     steps:
@@ -32,7 +32,8 @@ jobs:
           test "$GITHUB_REF_PROTECTED" = true
           test "$GITHUB_RUN_ATTEMPT" = 1
           test "$(git rev-parse HEAD^1)" = "$ARM_BASE"
-          test "$(git diff --name-status "$ARM_BASE" HEAD)" = "$(printf 'A\t.github/workflows/qa-publish-only-49.yml')"
+          test "$(git diff --name-status "$ARM_BASE" HEAD)" = "$(printf 'M\t.github/workflows/qa-publish-only-49.yml')"
+          test "$(git show "$ARM_BASE:.github/workflows/qa-publish-only-49.yml" | git hash-object --stdin)" = f777c31d914f700088066c16f276d885bf2773bf
           test "$(git hash-object .github/workflows/build.yml)" = 5633f02e69433400c3910804080ea3f116142bde
           test "$(git hash-object .github/workflows/qa-signing-only-49.yml)" = e7d1a69f94a1f7bfe3213f6ddf12b5ea6a42a2c7
           printf '%s  %s\n' 315032325b03440ae94ca5f8971bf34c63c9ea89affe90312fbe479f41a9ff48 .github/qa/monitor49_signing_gate.py | sha256sum -c -
@@ -58,6 +59,17 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17727791798/zip" > signed.zip
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17725570327/zip" > unsigned.zip
           printf '%s  %s\n' a3c95ef3f3cc33bd4838be1d94a30629523fd4396dd5a14ff0fb959afaa4743d signed.zip 033d73edc36f8813fea515bb86cb34056c54bffb8d95710a8b58ebb0c3219032 unsigned.zip | sha256sum -c -
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51489230777" > predecessor-run.json
+          gh api "repos/$GITHUB_REPOSITORY/actions/jobs/159120634483" > predecessor-job.json
+          python3 - <<'PY'
+          import json,os
+          r=json.load(open('predecessor-run.json'));j=json.load(open('predecessor-job.json'))
+          assert r['id']==51489230777 and r['head_sha']==os.environ['ARM_BASE'] and r['event']=='push' and r['status']=='completed' and r['conclusion']=='failure'
+          assert j['id']==159120634483 and j['run_id']==r['id'] and j['conclusion']=='failure'
+          steps={x['name']:x['conclusion'] for x in j['steps']}
+          assert steps['Preflight exact signed payload and fresh live signed version43']=='success'
+          assert steps['Stage version-specific files over original trusted SFTP, verify APK before committing manifests']=='failure'
+          PY
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/51487796728" > signed-run.json
           gh api "repos/$GITHUB_REPOSITORY/actions/jobs/159115813969" > signed-job.json
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17727791798" > signed-artifact.json
@@ -108,7 +120,7 @@ jobs:
           fetch updates/iraq-network-monitor/version.json.sig old-version.sig
           python3 "$GITHUB_WORKSPACE/.github/qa/monitor49_signing_gate.py" --unsigned 'Iraq-Net-Monitor-1.0.46+49-UNSIGNED-QA.apk' --live-manifest old-version.json --live-signature old-version.sig --legacy-manifest old-legacy.json --aapt2 "$MONITOR_BT/aapt2" --zipalign "$MONITOR_BT/zipalign" --java "$(command -v java)" --apksigner-jar "$MONITOR_BT/lib/apksigner.jar" --signed 'Iraq-Net-Monitor-1.0.46+49-SIGNED-QA.apk' --new-manifest candidate-version.json --new-signature candidate-version.json.sig > verified-pre-publish.json
           printf '%s  %s\n' "$SIGNED_SHA" 'Iraq-Net-Monitor-1.0.46+49-SIGNED-QA.apk' | sha256sum -c -
-      - name: Stage version-specific files over original trusted SFTP, verify APK before committing manifests
+      - name: Resume exact staged manifest promotion only, never rewrite APKs
         env:
           UPDATE_SFTP_HOST: ${{ secrets.UPDATE_SFTP_HOST }}
           UPDATE_SFTP_PORT: ${{ secrets.UPDATE_SFTP_PORT }}
@@ -142,7 +154,7 @@ jobs:
           sftp_batch(){ sftp -b "$1" -P "$UPDATE_SFTP_PORT" -i "$MONITOR_W/deploy-key" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$MONITOR_W/known-hosts" -o ConnectTimeout=20 "$UPDATE_SFTP_USER@$UPDATE_SFTP_HOST"; }
           fetch(){ curl --fail --silent --show-error --proto '=https' --max-redirs 0 --max-time "${3:-30}" -H 'Cache-Control: no-cache' "$OWNER_BASE/$1" -o "$2"; }
           check_old(){ fetch version.json fresh-legacy.json; fetch updates/iraq-network-monitor/version.json fresh-version.json; fetch updates/iraq-network-monitor/version.json.sig fresh-version.sig; cmp old-legacy.json fresh-legacy.json; cmp old-version.json fresh-version.json; cmp old-version.sig fresh-version.sig; }
-          N=iraq-network-monitor-1.0.46-49.apk; M=/incoming/iraq-network-monitor; R=/incoming; T=.qa49-$GITHUB_RUN_ID
+          N=iraq-network-monitor-1.0.46-49.apk; M=/incoming/iraq-network-monitor; R=/incoming; T=.qa49-51489230777
           # Compare the authenticated public baseline and the exact original SFTP
           # destination's actual bytes. If the original account cannot read the
           # destination, or the jail is not the live route, stop before any write.
@@ -175,46 +187,10 @@ jobs:
               echo absent
             fi
           }
-          root_state="$(check_immutable "$R/$N" "$N" root)"
-          modern_state="$(check_immutable "$M/$N" "updates/iraq-network-monitor/$N" modern)"
-          test "$root_state" = absent || test "$root_state" = present
-          test "$modern_state" = absent || test "$modern_state" = present
-          cat > stage.sftp <<EOF
-          put release_notes.json "$R/$T.notes"
-          put release_notes.json "$M/$T.notes"
-          put changelog.json "$R/$T.changelog"
-          put changelog.json "$M/$T.changelog"
-          put legacy-new.json "$R/$T.version"
-          put candidate-version.json "$M/$T.version"
-          put candidate-version.json.sig "$M/$T.sig"
-          put old-version.sig "$M/$T.rollback-sig"
-          chmod 0644 "$R/$T.notes"
-          chmod 0644 "$M/$T.notes"
-          chmod 0644 "$R/$T.changelog"
-          chmod 0644 "$M/$T.changelog"
-          chmod 0644 "$R/$T.version"
-          chmod 0644 "$M/$T.version"
-          chmod 0644 "$M/$T.sig"
-          chmod 0644 "$M/$T.rollback-sig"
-          EOF
-          if [ "$root_state" = absent ]; then
-            printf 'put %s "%s"\nchmod 0644 "%s"\nrename "%s" "%s"\n' Iraq-Net-Monitor-1.0.46+49-SIGNED-QA.apk "$R/$T.apk" "$R/$T.apk" "$R/$T.apk" "$R/$N" >> stage.sftp
-          fi
-          if [ "$modern_state" = absent ]; then
-            printf 'put %s "%s"\nchmod 0644 "%s"\nrename "%s" "%s"\n' Iraq-Net-Monitor-1.0.46+49-SIGNED-QA.apk "$M/$T.apk" "$M/$T.apk" "$M/$T.apk" "$M/$N" >> stage.sftp
-          fi
-          sftp_batch stage.sftp
-          # The previous release demonstrated a transient cached 404. Wait for
-          # both immutable names to be publicly readable and exact, never promote early.
-          verify_immutable_public() {
-            for attempt in 1 2 3 4 5 6 7 8; do
-              if fetch "$N" root-verified.apk 180 && fetch "updates/iraq-network-monitor/$N" isolated-verified.apk 180 &&
-                 printf '%s  %s\n' "$SIGNED_SHA" root-verified.apk "$SIGNED_SHA" isolated-verified.apk | sha256sum -c -; then return 0; fi
-              sleep 15
-            done
-            return 1
-          }
-          verify_immutable_public
+          # The failed predecessor already uploaded both immutable APKs
+          # and staged metadata. Do not put, rename or chmod an APK again.
+          test "$(check_immutable "$R/$N" "$N" root)" = present
+          test "$(check_immutable "$M/$N" "updates/iraq-network-monitor/$N" modern)" = present
           cat > verify-stage.sftp <<EOF
           get "$R/$T.notes" staged-root-notes.json
           get "$M/$T.notes" staged-modern-notes.json
