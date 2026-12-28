@@ -38,4 +38,36 @@ void main() {
     expect(parseRegisteredRadioReadings(cell('4G LTE', 5, available: false)), isEmpty);
     expect(parseRegisteredRadioReadings({'cellAvailable': true, 'networkType': '5G NSA'}), isEmpty);
   });
+  test('ignores malformed reading entries and non-finite signal metrics', () {
+    final readings = parseRegisteredRadioReadings({
+      'cellAvailable': true,
+      'registeredReadings': [
+        null,
+        'not a cell',
+        {'cellAvailable': true, 'radioTech': '5G NSA', 'rsrp': -80},
+        {
+          'cellAvailable': true,
+          'radioTech': '4G LTE',
+          'rsrp': double.infinity,
+          'rsrq': double.nan,
+          'sinr': double.negativeInfinity,
+          'band': 3,
+        },
+      ],
+    });
+    expect(readings, hasLength(1));
+    expect(readings.single.radio, '4G LTE');
+    expect(readings.single.rsrp, isNull);
+    expect(readings.single.rsrq, isNull);
+    expect(readings.single.sinr, isNull);
+    expect(readings.single.band, isNull);
+  });
+
+  test('rejects nested readings when the parent snapshot is unavailable', () {
+    expect(parseRegisteredRadioReadings({
+      'cellAvailable': false,
+      'registeredReadings': [cell('4G LTE', 10)],
+    }), isEmpty);
+  });
+
 }
