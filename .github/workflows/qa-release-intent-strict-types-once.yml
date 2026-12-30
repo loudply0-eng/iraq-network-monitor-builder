@@ -1,0 +1,30 @@
+name: Offline strict-type regression QA only
+on:
+  push:
+    branches: [qa/release-intent-strict-types-disabled-20261230]
+    paths: ['.github/workflows/qa-release-intent-strict-types-once.yml']
+permissions:
+  contents: read
+jobs:
+  offline-guard:
+    if: github.repository == 'loudply0-eng/iraq-network-monitor-builder' && github.repository_id == '1466204752' && github.ref == 'refs/heads/qa/release-intent-strict-types-disabled-20261230' && github.event_name == 'push' && github.event.before == 'a73993cb5a1e7065d95d11f5f0692218623539aa' && github.event.after == github.sha && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          submodules: false
+          fetch-depth: 2
+      - name: Verify source-only exact change and disabled intent, then test
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^1)" = a73993cb5a1e7065d95d11f5f0692218623539aa
+          test "$(git diff --name-status HEAD^1 HEAD)" = "$(printf 'A\t.github/workflows/qa-release-intent-strict-types-once.yml')"
+          test "$(git hash-object deploy/original-qualified/release_intent_guard.py)" = 6884828a3ed8f704b7bfb3d055be5fd14fde7177
+          test "$(git hash-object deploy/original-qualified/test_release_intent_guard.py)" = 03887ee1a8dece82a0b1f2c78df8083f98d78404
+          test "$(git hash-object deploy/original-qualified/intent.json)" = 0423bf29ea9a1ff934b4a47edb0fea11b0028bb8
+          cd deploy/original-qualified
+          python3 -B -c 'import json; assert json.load(open("intent.json"))["enabled"] is False'
+          python3 -B -m unittest -v test_release_intent_guard.py
