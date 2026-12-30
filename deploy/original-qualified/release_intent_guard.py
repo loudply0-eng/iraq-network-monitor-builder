@@ -16,6 +16,7 @@ def version(t):
     require(0<v[3]<=2100000000,'invalid versionCode')
     return v
 def context(p):
+    require(all(type(p.get(k)) is int for k in ('repo_id','owner','actor','trigger_actor','attempt','env_owner')),'noninteger context identity/attempt')
     require(p['repo']==REPO and p['repo_id']==REPO_ID,'repo mismatch')
     require(p['owner']==OWNER and p['actor']==OWNER and p['trigger_actor']==OWNER,'wrong owner')
     require(p['branch']=='refs/heads/main' and p['protected'] is True and p['attempt']==1,'unprotected/retry')
