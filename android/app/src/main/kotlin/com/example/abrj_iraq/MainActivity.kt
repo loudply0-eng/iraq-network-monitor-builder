@@ -908,7 +908,17 @@ class MainActivity : FlutterActivity() {
                             Build.VERSION.SDK_INT, dataId, finalId, finalIds)
                         val attributed = candidateAttributed && finalId == sameDataId && finalIds == sameIds &&
                             ordinaryCellScope.includes(dataId, sampleNanos)
+                        // Attribution currently requires exactly one registered cell.
+                        // Reuse the verified, subscription-scoped snapshot rather than
+                        // querying the default manager again after the final SIM check.
+                        // Never claim simultaneous LTE/NR attribution from allCellInfo.
+                        val registeredReadings: List<Map<String, Any?>> =
+                            if (attributed && snapshot["cellAvailable"] == true &&
+                                (snapshot["radioTech"] == "4G LTE" || snapshot["radioTech"] == "5G NR"))
+                                listOf(snapshot)
+                            else emptyList()
                         result.success(snapshot + mapOf(
+                            "registeredReadings" to registeredReadings,
                             "dataNetworkStatusVerified" to statusVerified,
                             "dataCarrier" to if (statusVerified) dataCarrier else null,
                             "dataNetworkType" to if (statusVerified) dataNetwork else null,
