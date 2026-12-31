@@ -908,17 +908,15 @@ class MainActivity : FlutterActivity() {
                             Build.VERSION.SDK_INT, dataId, finalId, finalIds)
                         val attributed = candidateAttributed && finalId == sameDataId && finalIds == sameIds &&
                             ordinaryCellScope.includes(dataId, sampleNanos)
-                        // Only expose registered LTE/NR measurements when the cached modem
-                        // sample is attributable to the verified active data subscription.
-                        // Preserve the NR-first primary snapshot used by tower lookup.
+                        // Attribution currently requires exactly one registered cell.
+                        // Reuse the verified, subscription-scoped snapshot rather than
+                        // querying the default manager again after the final SIM check.
+                        // Never claim simultaneous LTE/NR attribution from allCellInfo.
                         val registeredReadings: List<Map<String, Any?>> =
-                            if (attributed) cells.filter { cell ->
-                                cell.isRegistered && (cell is CellInfoLte ||
-                                    (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && cell is CellInfoNr))
-                            }.mapNotNull { cell ->
-                                cellSnapshot(telephonyManager, dataId, listOf(cell))
-                                    .takeIf { it["cellAvailable"] == true }
-                            } else emptyList()
+                            if (attributed && snapshot["cellAvailable"] == true &&
+                                (snapshot["radioTech"] == "4G LTE" || snapshot["radioTech"] == "5G NR"))
+                                listOf(snapshot)
+                            else emptyList()
                         result.success(snapshot + mapOf(
                             "registeredReadings" to registeredReadings,
                             "dataNetworkStatusVerified" to statusVerified,
