@@ -26,6 +26,7 @@ import 'services/udp_dns_diagnostics.dart';
 import 'services/internet_speed_test.dart';
 import 'services/signal_history_analytics.dart';
 import 'services/update_manifest_verifier.dart';
+import 'services/update_download_progress_label.dart';
 import 'services/cell_tower_locator.dart';
 import 'services/serving_cell_lookup_guard.dart';
 import 'services/serving_cell_read_gate.dart';
@@ -1594,10 +1595,11 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
               if (totalBytes != null && totalBytes > 0) {
                 final percent =
                     (currentBytes * 100 / totalBytes).clamp(0, 100);
-                setUpdateStatus(
-                  'جاري تنزيل التحديث: ${percent.toStringAsFixed(0)}% '
-                  '($attempt/5)',
-                );
+                setUpdateStatus(formatUpdateDownloadPercentLabel(
+                  percent: percent,
+                  attempt: attempt,
+                  english: isEnglish,
+                ));
               } else {
                 final mb = (currentBytes / 1024 / 1024).toStringAsFixed(1);
                 setUpdateStatus(
