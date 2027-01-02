@@ -43,3 +43,35 @@ List<RegisteredRadioReading> parseRegisteredRadioReadings(Map<Object?, Object?> 
       if (result.containsKey(name)) result[name]!,
   ];
 }
+
+/// Only a single fresh, explicitly attributed registered reading is accepted.
+/// The Android allCellInfo API cannot prove simultaneous LTE/NR on dual SIM.
+/// Legacy or malformed payloads remain available to generic parsers, not here.
+List<RegisteredRadioReading> parseVerifiedDataSimRadioReadings(
+    Map<Object?, Object?> snapshot) {
+  final sub = snapshot['subscriptionId'];
+  final active = snapshot['activeDataSubscriptionId'];
+  final sample = snapshot['sampleTimestampNanos'];
+  final age = snapshot['sampleAgeMillis'];
+  if (snapshot['dataSubscriptionVerified'] != true ||
+      snapshot['cellAvailable'] != true ||
+      sub is! int || sub < 0 || active is! int || active != sub ||
+      sample is! int || sample <= 0 ||
+      age is! int || age < 0 || age > 30000) {
+    return const [];
+  }
+  final raw = snapshot['registeredReadings'];
+  if (raw is! List || raw.length != 1) return const [];
+  final item = raw.single;
+  if (item is! Map ||
+      item['cellAvailable'] != true ||
+      item['subscriptionId'] != sub ||
+      item['sampleTimestampNanos'] != sample ||
+      item['radioTech'] != snapshot['radioTech']) {
+    return const [];
+  }
+  for (final field in ['rsrp', 'rsrq', 'sinr', 'band']) {
+    if (item[field] != snapshot[field]) return const [];
+  }
+  return parseRegisteredRadioReadings(snapshot);
+}

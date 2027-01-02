@@ -15,6 +15,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'services/network_alert_rules.dart';
+import 'services/registered_radio_readings.dart';
 import 'services/network_diagnostics.dart';
 import 'services/wifi_channel_analyzer.dart';
 import 'services/connected_wifi_info.dart';
@@ -25,6 +26,7 @@ import 'services/udp_dns_diagnostics.dart';
 import 'services/internet_speed_test.dart';
 import 'services/signal_history_analytics.dart';
 import 'services/update_manifest_verifier.dart';
+import 'services/update_download_progress_label.dart';
 import 'services/cell_tower_locator.dart';
 import 'services/serving_cell_lookup_guard.dart';
 import 'services/serving_cell_read_gate.dart';
@@ -620,6 +622,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   bool _locatingMapGps = false;
   int? latestRsrp, latestRsrq, latestRssi, latestEnbId;
   double? latestSinr;
+  List<RegisteredRadioReading> _latestVerifiedRadioReadings = const [];
   String? latestBand;
   final _towerCellGuard = ServingCellLookupGuard();
   Map<String, dynamic>? latestCellSnapshot;
@@ -1592,10 +1595,11 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
               if (totalBytes != null && totalBytes > 0) {
                 final percent =
                     (currentBytes * 100 / totalBytes).clamp(0, 100);
-                setUpdateStatus(
-                  'جاري تنزيل التحديث: ${percent.toStringAsFixed(0)}% '
-                  '($attempt/5)',
-                );
+                setUpdateStatus(formatUpdateDownloadPercentLabel(
+                  percent: percent,
+                  attempt: attempt,
+                  english: isEnglish,
+                ));
               } else {
                 final mb = (currentBytes / 1024 / 1024).toStringAsFixed(1);
                 setUpdateStatus(
@@ -1881,7 +1885,10 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       final data = Map<String, dynamic>.from(raw);
       final sampleReceivedAt = DateTime.now();
       if (!mounted) return;
-      setState(() => _observeOrdinaryTowerCell(data));
+      setState(() {
+        _latestVerifiedRadioReadings = const [];
+        _observeOrdinaryTowerCell(data);
+      });
 
       List<Map<String, dynamic>> parsedNeighborCells = <Map<String, dynamic>>[];
       try {
@@ -1920,6 +1927,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
             network == null || network.isEmpty ? tr('غير معروف', 'Unknown') : network;
         if (!mounted) return;
         setState(() {
+          _latestVerifiedRadioReadings = const [];
           latestRsrp = null;
           latestSinr = null;
           latestRsrq = null;
@@ -1943,6 +1951,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
 
       if (!mounted) return;
       setState(() {
+        _latestVerifiedRadioReadings = parseVerifiedDataSimRadioReadings(data);
         latestRsrp = rsrp;
         latestSinr = sinr;
         latestRsrq = rsrq;
@@ -1982,6 +1991,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       };
       setState(() {
         _observeTowerCell(null);
+        _latestVerifiedRadioReadings = const [];
         latestBand = null;
         signalErrorMessage = message;
         signalUpdatedAt = tr('لم تكتمل القراءة', 'Reading incomplete');
@@ -1991,6 +2001,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       if (mounted) {
         setState(() {
           _observeTowerCell(null);
+          _latestVerifiedRadioReadings = const [];
           latestBand = null;
           signalErrorMessage = tr('تعذّر جلب معلومات الإشارة حالياً. حاول إعادة القراءة.', 'Signal information is unavailable. Please try again.');
           signalUpdatedAt = tr('لم تكتمل القراءة', 'Reading incomplete');
@@ -4229,6 +4240,41 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
               metric('SINR / RSSNR', latestSinr, 'dB', quality(latestSinr)),
               metric('RSSI', latestRssi, 'dBm', tr('قوة الاستقبال', 'Received signal')),
             ],
+          ),
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: panelColor,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: accentColor.withValues(alpha: 0.25)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(tr('شريحة البيانات: قراءات LTE / NR المؤكدة عند آخر قراءة',
+                        'Data SIM: verified LTE / NR at last reading'),
+                    style: TextStyle(color: primaryTextColor, fontWeight: FontWeight.w800)),
+                if (_latestVerifiedRadioReadings.isEmpty)
+                  Text(tr('لا توجد قراءة مؤكدة لشريحة البيانات. لا يمكن استنتاج قراءة NR من حالة NSA.',
+                          'No verified data-SIM reading. NR readings cannot be inferred from NSA status.'),
+                      style: TextStyle(color: mutedTextColor, fontSize: 12)),
+                for (final reading in _latestVerifiedRadioReadings)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(reading.radio, style: TextStyle(color: primaryTextColor, fontWeight: FontWeight.bold)),
+                        Text('RSRP: ${reading.rsrp ?? '—'} dBm · RSRQ: ${reading.rsrq ?? '—'} dB',
+                            style: TextStyle(color: mutedTextColor, fontSize: 12)),
+                        Text('SINR: ${reading.sinr ?? '—'} dB · Band: ${reading.band ?? '—'}',
+                            style: TextStyle(color: mutedTextColor, fontSize: 12)),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
           ),
           if (latestSinr == null)
             Container(
